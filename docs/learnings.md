@@ -72,6 +72,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Addon loads; `/biome` reads zone and subzone (Western Plaguelands) | Brackets, pulse, size 4, the black backing |
 | Instance name read (Scholomance: Haunted, Stronghold or City) | A creature bonus shown as active |
 | The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | |
+| The border on its black backing; an item for a kind with no type recognised (Dinosaurs); the tooltip saying the game hides the target, in The Shaper's Terrace (2026-12-06) | Whether a target's name is readable in a dungeon |
 | Target's kind hidden in Scholomance, rank readable | Whether the target's tooltip is readable in a dungeon |
 | Settings window draws; own-mapping chips shown | Target's kind outdoors |
 | Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Minimap button; area names from IDs; sets |
@@ -88,6 +89,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Judging a mark's look without seeing it | Every style is a guess until drawn. The settings window has a live preview on three icons of different colours: ask for a screenshot of it |
 | Static dotted borders | Read as "selected". Dashes that march round the edge read as "look here": the Dashes style |
 | "Troll" treated as a creature type | Kinds without a type go in `KIND_WITHIN`: name or place decides |
+| Trash in a dungeon expected to be recognised | Its type is hidden and it is no boss. Only its name (if readable: `KIND_WORDS`, `KIND_NAME_PARTS`) or the place (`PLACE_KINDS`, or the player's own mapping) can say what it is |
 | Expecting the target to say which boss it is | In a dungeon nothing may. Before the pull the boss is picked by hand (settings, Bosses); from the pull on the encounter event names it, and a wipe keeps it |
 | One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |
 | A set piece marked when one piece is worn | A set counts only at `need` pieces (`wornPieces`) |

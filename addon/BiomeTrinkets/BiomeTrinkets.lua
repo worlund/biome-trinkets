@@ -399,15 +399,19 @@ local function ReadTarget()
       known = kind ~= nil
     end
     if kind then now[kind], from[kind] = true, "target" end
-    if known then
-      local lower = called:lower()
-      for narrow, wide in pairs(ns.KIND_WITHIN) do
-        if wide == kind or wide == "any" then
-          for _, word in ipairs(ns.KIND_WORDS[narrow]) do
-            if HasWord(lower, word) then now[narrow], from[narrow] = true, "target" end
-          end
-          if not now[narrow] and says[narrow] then now[narrow], from[narrow] = true, saidBy end
+    -- A kind the game has no type for is told by the enemy's name, where that can be read: its own word
+    -- ("Witherbark Troll") or a part that means it (a Ravasaur is a Dinosaur). The name counts even where
+    -- the type is hidden; where the type is known, it has to be one the kind can have.
+    local lower = called:lower()
+    for narrow, wide in pairs(ns.KIND_WITHIN) do
+      if not known or wide == kind or wide == "any" then
+        for _, word in ipairs(ns.KIND_WORDS[narrow]) do
+          if HasWord(lower, word) then now[narrow], from[narrow] = true, "target" end
         end
+        for _, part in ipairs(ns.KIND_NAME_PARTS[narrow] or {}) do
+          if lower:find(part, 1, true) then now[narrow], from[narrow] = true, "target" end
+        end
+        if known and not now[narrow] and says[narrow] then now[narrow], from[narrow] = true, saidBy end
       end
     end
   end

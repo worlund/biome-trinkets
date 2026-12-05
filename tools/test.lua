@@ -670,6 +670,34 @@ Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
 Go("Wetlands")
 Check("leaving the dungeon forgets the boss", Marked(list[2]), false)
 
+-- A kind told by the enemy's name, even where the game hides its type (The Shaper's Terrace, 2026-12-06).
+local EYEBALL = 280032 -- Bolt's Charged Eyeball: 3 times as much damage to Dinosaurs
+menu.list = { EYEBALL, CANNON }
+Go("Uldaman", "", "Uldaman", 70)
+menu:ShowItemMenu()
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, "Ravasaur Juvenile" })
+Check("type hidden, name readable: a Ravasaur is a Dinosaur", Marked(list[1]), true)
+Check("the tooltip credits the target", Tooltip(EYEBALL)[1].text, "Bonus against Dinosaurs: active on your target")
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, "Stonevault Brawler" })
+Check("a name that says nothing: not marked", Marked(list[1]), false)
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, SECRET })
+Check("name hidden as well: not marked", Marked(list[1]), false)
+Target({ "Beast", 1, "normal", true, nil, "Venomhide Ravasaur" })
+Check("type readable too: still a Dinosaur", Marked(list[1]), true)
+Target({ "Humanoid", 7, "normal", true, nil, "Witherbark Troll" })
+Check("a Troll is no Dinosaur", Marked(list[1]), false)
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, "Skeletal Troll" })
+Check("type hidden: a kind's own word in the name counts too", Tooltip(ESSENCE)[1].text, "Bonus against Trolls: active on your target")
+Target(nil)
+-- The dungeon made of them.
+Go("The Shaper's Terrace", "", "The Shaper's Terrace", 3001)
+Check("The Shaper's Terrace, nothing targeted: the Dinosaur item is marked", Marked(list[1]), true)
+Check("and nothing for Undead", Marked(list[2]), false)
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, SECRET })
+Check("an enemy there whose name and type are hidden: still marked, by the place", Marked(list[1]), true)
+Target(nil)
+Go("Wetlands")
+
 -- The settings window ---------------------------------------------------------
 local function Click(widget, ...) widget.scripts.OnClick(widget, ...) end
 local db = BiomeTrinketsDB

@@ -36,7 +36,7 @@ All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
 | **New dungeon, raid or boss** | Nothing by hand: `gen_areas.py` lists them from the tables (`INSTANCES` in `Areas.lua`) |
 | **A boss's kind** | `BOSS_KINDS["<boss name as the table writes it>"] = { "<kind>", ... }`. Not in the tables: from knowledge or from players' corrections |
 | **Creature kind the game has a type for** | `KIND_NAMES`, `KIND_WORDS`, and its type number in `KIND_IDS` |
-| **Creature kind with no type** (Trolls) | `KIND_NAMES`, `KIND_WORDS`, and `KIND_WITHIN` = its creature type, or `"any"` |
+| **Creature kind with no type** (Trolls) | `KIND_NAMES`, `KIND_WORDS`, and `KIND_WITHIN` = its creature type, or `"any"`. If enemies of the kind do not carry its word in their name, the parts that do: `KIND_NAME_PARTS` ("saur" for Dinosaurs) |
 | **New wording in tooltips** | Biome: `BIOME_WORDS` (with "areas") or `BIOME_PHRASES` (without). Creature: `VERSUS_WORDS` / `VERSUS_PHRASES` in `BiomeTrinkets.lua` |
 | **Whole new biome** | Its AreaGroup into `BIOME_GROUPS` in `tools/gamedata.py`; then `BIOME_NAMES`, `BIOME_PLACES`, `BIOME_WORDS`; and `BIOME_ORDER` in `Options.lua` |
 
