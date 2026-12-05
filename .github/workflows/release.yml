@@ -1,0 +1,54 @@
+# Tests every push and pull request. On main, a passing push is then released by semantic-release:
+# the commit messages since the last release decide the next version (see .releaserc.json).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install lupa
+      - name: Offline test (Lua 5.1 against a stand-in client)
+        run: python tools/test.py
+      - name: Every deliberate break must be caught
+        run: python tools/mutate.py
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # the tag, the release, the version commit
+      issues: write          # "released in vX" notes on issues
+      pull-requests: write   # and on pull requests
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0     # semantic-release reads the whole history
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Release
+        run: >
+          npx --yes
+          -p semantic-release@26
+          -p @semantic-release/exec@7
+          -p @semantic-release/git@11
+          semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

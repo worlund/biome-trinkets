@@ -28,3 +28,19 @@ Read before changing anything:
 - This machine's paths and account names are kept outside the repository (in the development folder's
   `LOCAL.md`, when you have one). Never write a user folder or an account name into a committed file.
 - Read `docs/local/` when it exists.
+
+## Commits and releases
+
+Merging to `main` releases automatically (`.github/workflows/release.yml`, semantic-release). The commit
+messages decide the version, so they follow Conventional Commits:
+
+| Message starts with | Release |
+|---|---|
+| `fix:` | patch (1.3.0 → 1.3.1) |
+| `feat:` | minor (1.3.0 → 1.4.0) |
+| `feat!:` or a `BREAKING CHANGE:` footer | major (1.3.0 → 2.0.0) |
+| `docs:` `test:` `ci:` `chore:` `refactor:` | none |
+
+- Work on a branch and open a pull request: the tests run there. Never commit straight to `main`.
+- Never edit `## Version` in the `.toc`, tag, or create a release by hand: the action does all three.
+- New data from a game update (zones, items, sets, kinds) is a `feat:`. A wrong entry corrected is a `fix:`.

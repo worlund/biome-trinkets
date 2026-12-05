@@ -56,3 +56,9 @@ For changing the addon. Needs Python 3 with `lupa` (`pip install lupa`). Run fro
 | `tools\fetch_db.py <folder> [build]` | Downloads the game's data tables. |
 | `tools\gen_areas.py <folder>` | Writes `Areas.lua` from the tables. |
 | `tools\audit_db.py <folder> [-v]` | Compares the addon with the tables. Must print `no problems`. |
+
+## Releases
+
+Automatic. Every pull request is tested; every merge to `main` with a `fix:` or `feat:` commit becomes a new
+release with the zip attached. The version comes from the commit messages
+([Conventional Commits](https://www.conventionalcommits.org)), never from a hand edit.

@@ -9,8 +9,9 @@ All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
 3. `tools\gen_areas.py <folder>`
 4. `tools\audit_db.py <folder>` and fix each line it prints (table below).
 5. `tools\test.py`, `tools\mutate.py`
-6. Raise `## Version` in the `.toc`, copy `addon\BiomeTrinkets` into the game's `Interface\AddOns`, test in game
-   with `/biome`.
+6. Copy `addon\BiomeTrinkets` into the game's `Interface\AddOns` and test in game with `/biome`.
+7. Commit on a branch as `feat: ...` (new data) or `fix: ...` (a correction), open a pull request, merge.
+   The release action sets the version, tags it and attaches the zip. Do not edit `## Version` by hand.
 
 ## What the audit prints, and the fix
 
