@@ -9,10 +9,11 @@
 --     you are about to fight (a ? marks one whose kind nobody has set yet).
 local ADDON, ns = ...
 
-local WIDTH, PAD, ROW = 340, 14, 22
+local WIDTH, PAD, ROW = 380, 14, 22
 local LABEL = 56                      -- width of the row labels on the left
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local ICON = 134413                   -- Briarwood Reed's icon
+local PREVIEW_ICONS = { 134413, 133712, 135229 } -- a pink, a grey and a green icon to judge the mark on
 local BIOME_ORDER = { "forest", "marsh", "wasteland", "desert", "snowy", "mountain", "haunted", "cavern", "city",
   "volcanic" }
 -- The game's creature types first, then the kinds it has no type for, by name.
@@ -257,8 +258,8 @@ local function Build()
   rowLabel("Style")
   panel.styles = {}
   for index, style in ipairs(ns.STYLE_ORDER) do
-    panel.styles[style] = Chip(panel, ns.STYLE_NAMES[style], 58, setting("style", style))
-    place(panel.styles[style], index - 1, 58, LABEL)
+    panel.styles[style] = Chip(panel, ns.STYLE_NAMES[style], 54, setting("style", style))
+    place(panel.styles[style], index - 1, 54, LABEL)
   end
   y = y - ROW
   rowLabel("Size")
@@ -292,6 +293,21 @@ local function Build()
     panel.colors[name] = swatch
   end
   y = y - ROW
+  -- The mark as it is drawn on an item, on three icons of different colours: what you pick above shows here.
+  rowLabel("Preview")
+  panel.previews = {}
+  for index, icon in ipairs(PREVIEW_ICONS) do
+    local sample = CreateFrame("Frame", nil, panel)
+    sample:SetSize(36, 36)
+    sample:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + LABEL + (index - 1) * 48 + 6, y - 4)
+    local picture = sample:CreateTexture(nil, "ARTWORK")
+    picture:SetAllPoints(sample)
+    picture:SetTexture(icon)
+    picture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    ns.Preview(sample)
+    panel.previews[index] = sample
+  end
+  y = y - 36 - 12
   rowLabel("Show")
   local function toggle(read, write)
     return function()

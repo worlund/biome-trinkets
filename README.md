@@ -29,8 +29,8 @@ Type `/biome` in game to check it sees where you are.
 | Tooltip line / minimap button on or off | `/biome tooltip`, `/biome minimap` |
 | Drop all your own mappings | `/biome reset` |
 
-The mark: four styles (Border, Brackets, Glow, Dot), sizes 1 to 4, six colours, and an optional pulse. Every
-style has a black backing so it shows on any icon.
+The mark: five styles (Border, Brackets, Dashes, Glow, Dot), sizes 1 to 4, six colours, and an optional pulse.
+The settings window shows a live preview of what you pick.
 
 Own mappings: open the settings, pick **This place** or **An item**, click the biomes or enemy kinds that apply.
 A chip with `*` is one you changed.

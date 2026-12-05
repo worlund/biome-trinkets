@@ -40,6 +40,7 @@ local function Widget(protected)
   function w:SetTexture(texture) self.texture = texture end
   function w:SetAlpha(alpha) self.alpha = alpha end
   function w:SetSize(width, height) self.width, self.height = width, height end
+  function w:SetPoint(point, _, _, x, y) self.point = { point, x, y } end
   function w:SetWidth(width) self.width = width end
   function w:SetHeight(height) self.height = height end
   function w:GetWidth() return self.width or 0 end
@@ -698,10 +699,41 @@ Check("brackets: all eight bars and their backings show", reedMark.brackets[8].s
 Check("brackets: nothing else", reedMark.edges[1].shown or reedMark.glow.shown or reedMark.dot.shown, false)
 Check("brackets: a bar reaches a third of the side", reedMark.brackets[1].width, 12)
 Click(panel.styles.glow)
-local spread = reedMark.glow.width
+local halo = reedMark.glow.width
+Check("glow at size 2: one layer", reedMark.glows[1].shown and not reedMark.glows[2].shown, true)
 Click(panel.sizes[4])
 Check("size 4 saved", db.size, 4)
-Check("a larger size spreads the glow", reedMark.glow.width > spread, true)
+Check("a larger size adds a second layer", reedMark.glows[2].shown, true)
+Check("and leaves the halo where it was, at the icon's edge", reedMark.glow.width, halo)
+Click(panel.sizes[2])
+-- Dashes: short lines that march round the icon.
+local function Shown(list)
+  local count = 0
+  for _, texture in ipairs(list) do count = count + (texture.shown and 1 or 0) end
+  return count
+end
+Click(panel.styles.dashes)
+Check("dashes style saved", db.style, "dashes")
+Check("dashes: every dash is drawn", Shown(reedMark.dashes) >= 8, true)
+Check("dashes: each on its black backing", Shown(reedMark.dashBacks) >= 8, true)
+Check("dashes: nothing else", reedMark.edges[1].shown or reedMark.glow.shown or reedMark.brackets[1].shown, false)
+local before = reedMark.dashes[1].point[2]
+reedMark.scripts.OnUpdate(reedMark, 0.5)
+Check("dashes march: half a second on, the first has moved 13 pixels along the top", reedMark.dashes[1].point[2], before + 13)
+reedMark.travel = 34 -- two pixels short of the corner
+reedMark.scripts.OnUpdate(reedMark, 0)
+Check("a dash at a corner: the part still on its side", reedMark.dashes[1].shown and reedMark.dashes[1].width, 2)
+Check("and the rest of it round the corner, down the right side", reedMark.dashes[2].shown and reedMark.dashes[2].point[1], "TOPRIGHT")
+Click(panel.styles.border)
+Check("another style: the dashes are gone", Shown(reedMark.dashes) + Shown(reedMark.dashBacks), 0)
+Check("and nothing marches on", reedMark.scripts.OnUpdate, nil)
+-- The preview: three sample icons in the window that always carry the mark.
+local sample = rawget(panel.previews[1], "BiomeTrinketsMark")
+Check("the preview shows the mark", sample ~= nil and sample.shown, true)
+Check("in the style picked", sample.edges[1].shown, true)
+Click(panel.styles.brackets)
+Check("and follows a change of style", sample.brackets[1].shown and not sample.edges[1].shown, true)
+Click(panel.sizes[4])
 Click(panel.styles.border)
 -- Pulse: only a mark that shows pulses.
 Check("pulse is off to begin with", reedMark.pulse.playing, false)

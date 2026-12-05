@@ -84,7 +84,9 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | A tooltip read once and remembered | An item still loading shows part of its text; a "no" from that hid a real bonus (seen in game). Keep an answer only when `C_Item.IsItemDataCachedByID` is true and no line was hidden; read again on `ITEM_DATA_LOAD_RESULT` |
 | Recognising known items from their tooltip at run time | `gen_areas.py` writes them into `Areas.lua` from the tables (`KNOWN_KIND_ITEMS`). The tooltip rule is for items the tables do not have yet |
 | A mark in one flat colour | It vanishes on an icon of that colour (pink border, pink icon: seen in game). Every style sits on a black backing |
-| Dotted or dashed borders for emphasis | Read as "selected" and turn to noise at icon size. Use the backing, brackets or the pulse |
+| A halo made wider and given a dark copy behind it | It veiled the icon (seen in game). The halo stays at the icon's edge, as the action bars draw it; strength is a second layer, not size |
+| Judging a mark's look without seeing it | Every style is a guess until drawn. The settings window has a live preview on three icons of different colours: ask for a screenshot of it |
+| Static dotted borders | Read as "selected". Dashes that march round the edge read as "look here": the Dashes style |
 | "Troll" treated as a creature type | Kinds without a type go in `KIND_WITHIN`: name or place decides |
 | Expecting the target to say which boss it is | In a dungeon nothing may. Before the pull the boss is picked by hand (settings, Bosses); from the pull on the encounter event names it, and a wipe keeps it |
 | One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |

@@ -29,8 +29,8 @@ ns.COLORS = {
   green = { 0.25, 1, 0.4 }, gold = { 1, 0.82, 0.1 }, cyan = { 0.3, 0.85, 1 },
   white = { 1, 1, 1 }, pink = { 1, 0.4, 0.8 }, orange = { 1, 0.55, 0.15 },
 }
-ns.STYLE_ORDER = { "border", "brackets", "glow", "corner" }
-ns.STYLE_NAMES = { border = "Border", brackets = "Brackets", glow = "Glow", corner = "Dot" }
+ns.STYLE_ORDER = { "border", "brackets", "dashes", "glow", "corner" }
+ns.STYLE_NAMES = { border = "Border", brackets = "Brackets", dashes = "Dashes", glow = "Glow", corner = "Dot" }
 ns.MAX_SIZE = 4
 
 local function Defaults()
@@ -515,13 +515,19 @@ end
 -------------------------------------------------------------------------------
 local marks = {}
 local BRACKET = 0.34 -- how far along each side a corner bracket reaches
+local DASHES = 8     -- how many dashes march round the icon
+local DASH_SPEED = 26 -- pixels a second
+local HALO = 1.72    -- the halo texture is drawn this much larger than the icon, as the action bars do
 
--- Every style is drawn in your colour over a black backing one pixel wider:
--- without it a border in the colour of the icon under it cannot be seen (a
--- pink border on a pink icon: seen in game on 2026-12-05).
+-- Border, Brackets, Dashes and Dot are drawn in your colour over a black
+-- backing one pixel wider: without it a mark in the colour of the icon under
+-- it cannot be seen (a pink border on a pink icon: seen in game, 2026-12-05).
 --   Border: an edge inside the icon.
 --   Brackets: the four corners only, so the icon stays in view.
---   Glow: the action bar's coloured halo, larger and brighter with the size.
+--   Dashes: short lines marching round the edge. Movement is the clearest cue.
+--   Glow: the action bars' own halo for an item you wear, in your colour. It
+--     hugs the icon's edge and never covers the icon; a larger size makes it
+--     stronger, not wider (a wider, backed halo veiled the icon: 2026-12-06).
 --   Dot ("corner"): a small square in the top right.
 -- Pulse: the mark slowly fades and returns, whatever its style.
 local function ApplyPulse(mark)
@@ -534,10 +540,60 @@ local function ApplyPulse(mark)
   end
 end
 
+-- One stretch of the icon's edge, from `from` to `to` pixels along side
+-- `side` (1 top, 2 right, 3 bottom, 4 left: clockwise, each from its start).
+local function Stretch(mark, texture, side, from, to, thick, inset)
+  texture:ClearAllPoints()
+  if to - from <= 0 then
+    texture:Hide()
+    return
+  end
+  texture:Show()
+  if side == 1 then
+    texture:SetPoint("TOPLEFT", mark, "TOPLEFT", from, -inset)
+    texture:SetSize(to - from, thick)
+  elseif side == 2 then
+    texture:SetPoint("TOPRIGHT", mark, "TOPRIGHT", -inset, -from)
+    texture:SetSize(thick, to - from)
+  elseif side == 3 then
+    texture:SetPoint("BOTTOMRIGHT", mark, "BOTTOMRIGHT", -from, inset)
+    texture:SetSize(to - from, thick)
+  else
+    texture:SetPoint("BOTTOMLEFT", mark, "BOTTOMLEFT", inset, from)
+    texture:SetSize(thick, to - from)
+  end
+end
+
+-- Puts the dashes where they are `mark.travel` pixels into their march. A
+-- dash that reaches a corner carries on round it: its two pieces are the
+-- part on the side it started on and the part on the next.
+local function PlaceDashes(mark)
+  local side, thick = mark.side, db.size
+  local round = side * 4
+  local length = round / DASHES * 0.5
+  for index = 1, DASHES do
+    local start = (mark.travel + (index - 1) * round / DASHES) % round
+    local on = math.floor(start / side)       -- 0 to 3: the side the dash starts on
+    local from = start - on * side
+    local over = math.max(0, from + length - side) -- what has turned the corner
+    local piece = (index - 1) * 2
+    Stretch(mark, mark.dashBacks[piece + 1], on + 1, math.max(0, from - 1), math.min(side, from + length + 1), thick + 2, 0)
+    Stretch(mark, mark.dashes[piece + 1], on + 1, from, math.min(side, from + length), thick, 1)
+    Stretch(mark, mark.dashBacks[piece + 2], (on + 1) % 4 + 1, 0, over > 0 and over + 1 or 0, thick + 2, 0)
+    Stretch(mark, mark.dashes[piece + 2], (on + 1) % 4 + 1, 0, over, thick, 1)
+  end
+end
+
+local function March(mark, elapsed)
+  mark.travel = (mark.travel + elapsed * DASH_SPEED) % (mark.side * 4)
+  PlaceDashes(mark)
+end
+
 local function Style(mark)
   local color, style, size = ns.Accent(), db.style, db.size
   local width = mark.owner.GetWidth and mark.owner:GetWidth() or 0
   if not width or width <= 0 then width = 36 end
+  mark.side = width
 
   for index, edge in ipairs(mark.edges) do
     local back = mark.edgeBacks[index]
@@ -568,12 +624,27 @@ local function Style(mark)
     end
   end
 
-  local spread = 1.6 + size * 0.1
-  mark.glow:SetShown(style == "glow")
-  mark.glow:SetSize(width * spread, width * spread)
-  mark.glow:SetVertexColor(color[1], color[2], color[3], math.min(1, 0.4 + size * 0.2))
-  mark.glowBack:SetShown(style == "glow")
-  mark.glowBack:SetSize(width * spread, width * spread)
+  for index, dash in ipairs(mark.dashes) do
+    dash:SetColorTexture(color[1], color[2], color[3], 1)
+    dash:Hide()
+    mark.dashBacks[index]:Hide()
+  end
+  if style == "dashes" then
+    PlaceDashes(mark)
+    mark:SetScript("OnUpdate", March)
+  else
+    mark:SetScript("OnUpdate", nil)
+  end
+
+  -- The halo keeps its place at the icon's edge. Sizes 1 and 2 are one layer, fainter and full; 3 and 4 add
+  -- a second layer over it, which is how an additive texture is made stronger.
+  for layer, glow in ipairs(mark.glows) do
+    local strength = layer == 1 and math.min(1, 0.4 + size * 0.3) or (size - 2) * 0.5
+    glow:SetShown(style == "glow" and strength > 0)
+    glow:SetSize(width * HALO, width * HALO)
+    glow:SetVertexColor(color[1], color[2], color[3], math.max(0, strength))
+  end
+  mark.glow = mark.glows[1]
 
   local dot = 4 + size * 2
   mark.dot:SetShown(style == "corner")
@@ -596,11 +667,12 @@ local function MarkOf(button)
   mark:SetAllPoints(button)
   mark:SetFrameLevel(button:GetFrameLevel() + 6) -- over the cooldown swipe
   mark.owner = button
+  mark.travel = 0
   -- A black piece (sublevel 0) and the coloured piece one pixel inside it (sublevel 1).
   local function piece(list, sublevel, anchor)
     local texture = mark:CreateTexture(nil, "OVERLAY", nil, sublevel)
     if sublevel == 0 then texture:SetColorTexture(0, 0, 0, 1) end
-    anchor(texture, sublevel)
+    if anchor then anchor(texture, sublevel) end
     list[#list + 1] = texture
   end
 
@@ -637,14 +709,20 @@ local function MarkOf(button)
     end
   end
 
-  mark.glowBack = mark:CreateTexture(nil, "OVERLAY", nil, 0)
-  mark.glowBack:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-  mark.glowBack:SetVertexColor(0, 0, 0, 0.6) -- darkens the icon's rim so the halo reads on a light icon
-  mark.glowBack:SetPoint("CENTER", mark, "CENTER", 0, 0)
-  mark.glow = mark:CreateTexture(nil, "OVERLAY", nil, 1)
-  mark.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-  mark.glow:SetBlendMode("ADD")
-  mark.glow:SetPoint("CENTER", mark, "CENTER", 0, 0)
+  mark.dashes, mark.dashBacks = {}, {}
+  for _ = 1, DASHES * 2 do -- each dash: the piece on its side, and the piece round the corner
+    piece(mark.dashBacks, 0)
+    piece(mark.dashes, 1)
+  end
+
+  mark.glows = {}
+  for layer = 1, 2 do
+    local glow = mark:CreateTexture(nil, "OVERLAY", nil, layer)
+    glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    glow:SetBlendMode("ADD")
+    glow:SetPoint("CENTER", mark, "CENTER", 0, 0)
+    mark.glows[layer] = glow
+  end
   mark.dotEdge = mark:CreateTexture(nil, "OVERLAY", nil, 2)
   mark.dotEdge:SetColorTexture(0, 0, 0, 1)
   mark.dotEdge:SetPoint("TOPRIGHT", mark, "TOPRIGHT", 0, 0)
@@ -756,6 +834,15 @@ function ns.BossName(key) return bossOf[key] and bossOf[key].name end
 function ns.PickBoss(key)
   pickedBoss = (key ~= pickedBoss and bossOf[key]) and key or nil
   Refresh()
+end
+
+-- Shows the mark on a button of the settings window, as it is drawn on an item: a preview.
+function ns.Preview(button)
+  local mark = MarkOf(button)
+  if mark then
+    mark:Show()
+    ApplyPulse(mark)
+  end
 end
 
 function ns.Restyle()
