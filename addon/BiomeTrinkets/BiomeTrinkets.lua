@@ -53,6 +53,7 @@ local kinds = {}         -- creature kind -> true, for what you are fighting now
 local kindSource = {}    -- creature kind -> "target" or "place": what said so
 local kindHidden = false -- an enemy is targeted and nothing tells what it is
 local scanned = {}       -- item ID -> { biomes, kinds } read from its tooltip, or false
+local waiting = {}       -- item ID -> true: its text was not all there yet; read it again when it arrives
 local wornPieces = {}    -- armour set -> how many of its pieces you wear
 
 -- A value the client will not let addon code look at counts as missing.
@@ -163,9 +164,21 @@ local function ScanTooltip(itemID)
   if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return false end
   local ok, data = pcall(C_TooltipInfo.GetItemByID, itemID)
   data = ok and Plain(data)
-  if type(data) ~= "table" or type(data.lines) ~= "table" then return false end -- not loaded yet: ask again later
+  -- The answer is only kept once the client has the whole item and let every line be read. An item still
+  -- loading shows part of its tooltip, and a "no" remembered from that would hide its bonus for good
+  -- (Draconic Infused Emblem, 2026-12-06).
+  local whole = true
+  if C_Item and C_Item.IsItemDataCachedByID and not Plain(C_Item.IsItemDataCachedByID(itemID)) then
+    whole = false
+    if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+  end
+  if type(data) ~= "table" or type(data.lines) ~= "table" then
+    waiting[itemID] = true
+    return false
+  end
   local biomes, kindList, has = {}, {}, {}
   for _, line in ipairs(data.lines) do
+    if issecretvalue and issecretvalue(line.leftText) then whole = false end -- hidden for now (combat)
     local text = Plain(line.leftText)
     text = type(text) == "string" and text:lower() or ""
     if HasWord(text, "areas") then
@@ -200,8 +213,10 @@ local function ScanTooltip(itemID)
       end
     end
   end
-  scanned[itemID] = (#biomes > 0 or #kindList > 0) and { biomes = biomes, kinds = kindList } or false
-  return scanned[itemID]
+  local read = (#biomes > 0 or #kindList > 0) and { biomes = biomes, kinds = kindList } or false
+  if whole then scanned[itemID] = read end
+  waiting[itemID] = not whole or nil
+  return read
 end
 
 local function SetOf(list)
@@ -218,7 +233,11 @@ local function BaseSet(subject, id, field)
   end
   local set
   local listed
-  if field == "biomes" then listed = ns.BIOME_ITEMS[id] else listed = ns.KIND_ITEMS[id] end
+  if field == "biomes" then
+    listed = ns.BIOME_ITEMS[id]
+  else
+    listed = ns.KIND_ITEMS[id] or (ns.KNOWN_KIND_ITEMS or {})[id] -- the second: generated from the game's tables
+  end
   if listed then
     set = SetOf(listed)
   elseif field == "biomes" and itemPlaces[id] then
@@ -911,13 +930,19 @@ events:SetScript("OnEvent", function(self, event, name)
     HookTooltips()
     self:UnregisterEvent("ADDON_LOADED")
     for _, other in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
-      "ZONE_CHANGED_NEW_AREA", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED" }) do
+      "ZONE_CHANGED_NEW_AREA", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED",
+      "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }) do
       self:RegisterEvent(other)
     end
     return
   end
   -- PLAYER_REGEN_ENABLED: marks that had to wait for the end of combat, and a
   -- target whose kind was hidden during it.
+  if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
+    -- These arrive for every item anything asks about: only one we are waiting for matters.
+    if not waiting[Plain(name)] then return end
+    waiting[Plain(name)] = nil
+  end
   if event == "PLAYER_LOGIN" and ns.OnLogin then ns.OnLogin() end -- every addon is loaded by now
   Refresh()
 end)

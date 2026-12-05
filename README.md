@@ -40,7 +40,7 @@ A chip with `*` is one you changed.
 | Path | What |
 |---|---|
 | `addon/BiomeTrinkets/Data.lua` | The lists: biome places, items, sets, creature kinds. **Edit this to extend.** |
-| `addon/BiomeTrinkets/Areas.lua` | Area IDs per biome. Generated, never edited by hand. |
+| `addon/BiomeTrinkets/Areas.lua` | Area IDs per biome, and the creature-kind items. Generated, never edited by hand. |
 | `addon/BiomeTrinkets/BiomeTrinkets.lua` | Logic: place, target, item lookup, marks, tooltips, `/biome`. |
 | `addon/BiomeTrinkets/Options.lua` | Settings window and minimap button. |
 | `tools/` | Tests, the game-data audit, the generator. |
@@ -57,5 +57,5 @@ For changing the addon. Needs Python 3 with `lupa` (`pip install lupa`). Run fro
 | `tools\test.py` | Runs the addon under Lua 5.1 against a stand-in client. Must print `ok`. |
 | `tools\mutate.py` | Breaks the addon on purpose; every break must be caught by the test. |
 | `tools\fetch_db.py <folder> [build]` | Downloads the game's data tables. |
-| `tools\gen_areas.py <folder>` | Writes `Areas.lua` from the tables. |
+| `tools\gen_areas.py <folder>` | Writes `Areas.lua` (areas, creature-kind items) from the tables. |
 | `tools\audit_db.py <folder> [-v]` | Compares the addon with the tables. Must print `no problems`. |
