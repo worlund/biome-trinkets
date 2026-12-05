@@ -1,7 +1,7 @@
 -- Biome Trinkets: the settings window and the minimap button.
 --
 -- One flat panel. Everything on it is a chip you click: lit means on.
---   Highlight: the mark's style, size and colour, and what is shown at all.
+--   Highlight: the mark's style, size, pulse and colour, and what is shown at all.
 --   Mappings: your own corrections, for the place you are in or for an item
 --     you drop on the panel. A chip with a * differs from the built-in lists.
 local ADDON, ns = ...
@@ -96,6 +96,7 @@ local function Update()
   for style, chip in pairs(panel.styles) do chip:SetState(db.style == style) end
   for size, chip in pairs(panel.sizes) do chip:SetState(db.size == size) end
   for name, swatch in pairs(panel.colors) do swatch.ring:SetShown(db.color == name) end
+  panel.pulse:SetState(db.pulse)
   panel.tooltip:SetState(db.tooltip)
   panel.creature:SetState(db.creature)
   panel.minimap:SetState(not db.minimap.hide)
@@ -206,16 +207,22 @@ local function Build()
   rowLabel("Style")
   panel.styles = {}
   for index, style in ipairs(ns.STYLE_ORDER) do
-    panel.styles[style] = Chip(panel, ns.STYLE_NAMES[style], 64, setting("style", style))
-    place(panel.styles[style], index - 1, 64, LABEL)
+    panel.styles[style] = Chip(panel, ns.STYLE_NAMES[style], 58, setting("style", style))
+    place(panel.styles[style], index - 1, 58, LABEL)
   end
   y = y - ROW
   rowLabel("Size")
   panel.sizes = {}
-  for size = 1, 3 do
+  for size = 1, ns.MAX_SIZE do
     panel.sizes[size] = Chip(panel, tostring(size), 30, setting("size", size))
     place(panel.sizes[size], size - 1, 30, LABEL)
   end
+  panel.pulse = Chip(panel, "Pulse", 58, function()
+    ns.DB().pulse = not ns.DB().pulse
+    ns.Restyle()
+    ns.Refresh()
+  end)
+  panel.pulse:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + LABEL + ns.MAX_SIZE * 34 + 12, y)
   y = y - ROW
   rowLabel("Colour")
   panel.colors = {}

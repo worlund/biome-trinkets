@@ -38,11 +38,22 @@ local function Widget(protected)
   function w:SetTexture(texture) self.texture = texture end
   function w:SetAlpha(alpha) self.alpha = alpha end
   function w:SetSize(width, height) self.width, self.height = width, height end
+  function w:SetWidth(width) self.width = width end
+  function w:SetHeight(height) self.height = height end
   function w:GetWidth() return self.width or 0 end
   function w:GetHeight() return self.height or 0 end
   function w:GetCenter() return 0, 0 end
   function w:GetEffectiveScale() return 1 end
   function w:CreateFontString() return Widget() end
+  function w:CreateAnimationGroup()
+    local group = Widget()
+    group.playing = false
+    function group:Play() self.playing = true end
+    function group:Stop() self.playing = false end
+    function group:IsPlaying() return self.playing end
+    function group:CreateAnimation() return Widget() end
+    return group
+  end
   function w:AddLine(text) self.lines = self.lines or {}; self.lines[#self.lines + 1] = text end
   function w:Show() self.shown = true end
   function w:Hide() self.shown = false end
@@ -207,7 +218,7 @@ Fire("ADDON_LOADED", "BiomeTrinkets")
 Check("settings created", BiomeTrinketsDB.tooltip, true)
 Check("a damaged style falls back", BiomeTrinketsDB.style, "border")
 Check("a damaged colour falls back", BiomeTrinketsDB.color, "green")
-Check("a size out of range is brought in", BiomeTrinketsDB.size <= 3, true)
+Check("a size out of range is brought in (9 becomes 4; a fresh install starts at 2)", BiomeTrinketsDB.size, WITH_MENU and 2 or 4)
 Check("damaged mappings start empty", type(BiomeTrinketsDB.places), "table")
 Fire("PLAYER_LOGIN")
 Fire("PLAYER_ENTERING_WORLD")
@@ -590,6 +601,8 @@ menu:ShowItemMenu()
 local reedMark = rawget(list[2], "BiomeTrinketsMark")
 Check("default style: the border's edges show", reedMark.edges[1].shown, true)
 Check("default style: no glow", reedMark.glow.shown, false)
+Check("the border has a black backing, so it shows on an icon of its own colour", reedMark.edgeBacks[1].shown, true)
+Check("the backing is one pixel wider on each side", reedMark.edgeBacks[1].height, reedMark.edges[1].height + 2)
 SlashCmdList.BIOMETRINKETS("config")
 local panel = BiomeTrinketsOptions
 Check("/biome config opens the window", panel.shown, true)
@@ -601,6 +614,32 @@ Check("marks already drawn change style: edges off", reedMark.edges[1].shown, fa
 Check("the lit chip moves", panel.styles.glow.on and not panel.styles.border.on, true)
 Click(panel.styles.corner)
 Check("corner style", reedMark.dot.shown and not reedMark.glow.shown, true)
+Check("corner style: the border and its backing are gone", reedMark.edges[1].shown or reedMark.edgeBacks[1].shown, false)
+Click(panel.styles.brackets)
+Check("brackets style saved", db.style, "brackets")
+Check("brackets: all eight bars and their backings show", reedMark.brackets[8].shown and reedMark.bracketBacks[8].shown, true)
+Check("brackets: nothing else", reedMark.edges[1].shown or reedMark.glow.shown or reedMark.dot.shown, false)
+Check("brackets: a bar reaches a third of the side", reedMark.brackets[1].width, 12)
+Click(panel.styles.glow)
+local spread = reedMark.glow.width
+Click(panel.sizes[4])
+Check("size 4 saved", db.size, 4)
+Check("a larger size spreads the glow", reedMark.glow.width > spread, true)
+Click(panel.styles.border)
+-- Pulse: only a mark that shows pulses.
+Check("pulse is off to begin with", reedMark.pulse.playing, false)
+Click(panel.pulse)
+Check("pulse saved", db.pulse, true)
+Check("pulse chip lit", panel.pulse.on, true)
+Check("a mark that shows pulses", reedMark.pulse.playing, true)
+Go("Tanaris")
+Check("a mark that goes away stops pulsing", reedMark.pulse.playing, false)
+Go("Wetlands")
+Check("and pulses again when it is back", reedMark.pulse.playing, true)
+Click(panel.pulse)
+Check("pulse off: stopped", reedMark.pulse.playing, false)
+Check("pulse off: full strength again", reedMark.alpha, 1)
+Click(panel.styles.corner)
 Click(panel.sizes[3])
 Check("size saved", db.size, 3)
 Click(panel.colors.gold)

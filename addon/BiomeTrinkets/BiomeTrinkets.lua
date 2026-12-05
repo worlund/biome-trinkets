@@ -29,14 +29,16 @@ ns.COLORS = {
   green = { 0.25, 1, 0.4 }, gold = { 1, 0.82, 0.1 }, cyan = { 0.3, 0.85, 1 },
   white = { 1, 1, 1 }, pink = { 1, 0.4, 0.8 }, orange = { 1, 0.55, 0.15 },
 }
-ns.STYLE_ORDER = { "border", "glow", "corner" }
-ns.STYLE_NAMES = { border = "Border", glow = "Glow", corner = "Corner" }
+ns.STYLE_ORDER = { "border", "brackets", "glow", "corner" }
+ns.STYLE_NAMES = { border = "Border", brackets = "Brackets", glow = "Glow", corner = "Dot" }
+ns.MAX_SIZE = 4
 
 local function Defaults()
   return {
     tooltip = true,        -- the line in item tooltips
     creature = true,       -- items that are stronger against a kind of creature
     style = "border", color = "green", size = 2,
+    pulse = false,         -- the mark slowly fades and returns
     minimap = { hide = false, minimapPos = 215 }, -- the names LibDBIcon uses
     places = {},           -- place key -> { name, biomes = { biome = on }, kinds = { kind = on } }
     items = {},            -- item ID   -> { name, biomes = { ... }, kinds = { ... } }
@@ -451,27 +453,74 @@ end
 -- The mark
 -------------------------------------------------------------------------------
 local marks = {}
+local BRACKET = 0.34 -- how far along each side a corner bracket reaches
 
--- Border: an edge inside the icon. Glow: the action bar's coloured halo.
--- Corner: a small square in the top right.
+-- Every style is drawn in your colour over a black backing one pixel wider:
+-- without it a border in the colour of the icon under it cannot be seen (a
+-- pink border on a pink icon: seen in game on 2026-12-05).
+--   Border: an edge inside the icon.
+--   Brackets: the four corners only, so the icon stays in view.
+--   Glow: the action bar's coloured halo, larger and brighter with the size.
+--   Dot ("corner"): a small square in the top right.
+-- Pulse: the mark slowly fades and returns, whatever its style.
+local function ApplyPulse(mark)
+  if not mark.pulse then return end
+  if db.pulse and mark:IsShown() then
+    if not mark.pulse:IsPlaying() then mark.pulse:Play() end
+  else
+    mark.pulse:Stop()
+    mark:SetAlpha(1)
+  end
+end
+
 local function Style(mark)
   local color, style, size = ns.Accent(), db.style, db.size
-  for index, edge in ipairs(mark.edges) do
-    edge:SetShown(style == "border")
-    edge:SetColorTexture(color[1], color[2], color[3], 1)
-    if index <= 2 then edge:SetHeight(size) else edge:SetWidth(size) end
-  end
   local width = mark.owner.GetWidth and mark.owner:GetWidth() or 0
   if not width or width <= 0 then width = 36 end
+
+  for index, edge in ipairs(mark.edges) do
+    local back = mark.edgeBacks[index]
+    edge:SetShown(style == "border")
+    back:SetShown(style == "border")
+    edge:SetColorTexture(color[1], color[2], color[3], 1)
+    if index <= 2 then
+      edge:SetHeight(size)
+      back:SetHeight(size + 2)
+    else
+      edge:SetWidth(size)
+      back:SetWidth(size + 2)
+    end
+  end
+
+  local reach, thick = math.floor(width * BRACKET + 0.5), size + 1
+  for index, bar in ipairs(mark.brackets) do
+    local back = mark.bracketBacks[index]
+    bar:SetShown(style == "brackets")
+    back:SetShown(style == "brackets")
+    bar:SetColorTexture(color[1], color[2], color[3], 1)
+    if index % 2 == 1 then -- odd: the bar along the top or bottom. even: the one along the side.
+      bar:SetSize(reach, thick)
+      back:SetSize(reach + 2, thick + 2)
+    else
+      bar:SetSize(thick, reach)
+      back:SetSize(thick + 2, reach + 2)
+    end
+  end
+
+  local spread = 1.6 + size * 0.1
   mark.glow:SetShown(style == "glow")
-  mark.glow:SetSize(width * 1.72, width * 1.72)
-  mark.glow:SetVertexColor(color[1], color[2], color[3], 0.55 + size * 0.15)
+  mark.glow:SetSize(width * spread, width * spread)
+  mark.glow:SetVertexColor(color[1], color[2], color[3], math.min(1, 0.4 + size * 0.2))
+  mark.glowBack:SetShown(style == "glow")
+  mark.glowBack:SetSize(width * spread, width * spread)
+
   local dot = 4 + size * 2
   mark.dot:SetShown(style == "corner")
   mark.dot:SetSize(dot, dot)
   mark.dot:SetColorTexture(color[1], color[2], color[3], 1)
   mark.dotEdge:SetShown(style == "corner")
   mark.dotEdge:SetSize(dot + 2, dot + 2)
+  ApplyPulse(mark)
 end
 
 local function MarkOf(button)
@@ -486,28 +535,72 @@ local function MarkOf(button)
   mark:SetAllPoints(button)
   mark:SetFrameLevel(button:GetFrameLevel() + 6) -- over the cooldown swipe
   mark.owner = button
-  mark.edges = {}
-  local function edge(point, relPoint)
-    local texture = mark:CreateTexture(nil, "OVERLAY")
-    texture:SetPoint(point, mark, point, 0, 0)
-    texture:SetPoint(relPoint, mark, relPoint, 0, 0)
-    mark.edges[#mark.edges + 1] = texture
+  -- A black piece (sublevel 0) and the coloured piece one pixel inside it (sublevel 1).
+  local function piece(list, sublevel, anchor)
+    local texture = mark:CreateTexture(nil, "OVERLAY", nil, sublevel)
+    if sublevel == 0 then texture:SetColorTexture(0, 0, 0, 1) end
+    anchor(texture, sublevel)
+    list[#list + 1] = texture
   end
-  edge("TOPLEFT", "TOPRIGHT")       -- 1, 2: top and bottom, sized by height
-  edge("BOTTOMLEFT", "BOTTOMRIGHT")
-  edge("TOPLEFT", "BOTTOMLEFT")     -- 3, 4: left and right, sized by width
-  edge("TOPRIGHT", "BOTTOMRIGHT")
-  mark.glow = mark:CreateTexture(nil, "OVERLAY")
+
+  mark.edges, mark.edgeBacks = {}, {}
+  local function edge(point, relPoint, x, y)
+    for sublevel, list in pairs({ [0] = mark.edgeBacks, [1] = mark.edges }) do
+      piece(list, sublevel, function(texture, inset)
+        texture:SetPoint(point, mark, point, x * inset, y * inset)
+        texture:SetPoint(relPoint, mark, relPoint, -x * inset, y * inset)
+      end)
+    end
+  end
+  edge("TOPLEFT", "TOPRIGHT", 1, -1)       -- 1, 2: top and bottom, sized by height
+  edge("BOTTOMLEFT", "BOTTOMRIGHT", 1, 1)
+  local function side(point, relPoint, x)
+    for sublevel, list in pairs({ [0] = mark.edgeBacks, [1] = mark.edges }) do
+      piece(list, sublevel, function(texture, inset)
+        texture:SetPoint(point, mark, point, x * inset, -inset)
+        texture:SetPoint(relPoint, mark, relPoint, x * inset, inset)
+      end)
+    end
+  end
+  side("TOPLEFT", "BOTTOMLEFT", 1)         -- 3, 4: left and right, sized by width
+  side("TOPRIGHT", "BOTTOMRIGHT", -1)
+
+  mark.brackets, mark.bracketBacks = {}, {}
+  for _, corner in ipairs({ { "TOPLEFT", 1, -1 }, { "TOPRIGHT", -1, -1 }, { "BOTTOMLEFT", 1, 1 }, { "BOTTOMRIGHT", -1, 1 } }) do
+    for _ = 1, 2 do -- the bar along the top or bottom, then the one along the side
+      for sublevel, list in pairs({ [0] = mark.bracketBacks, [1] = mark.brackets }) do
+        piece(list, sublevel, function(texture, inset)
+          texture:SetPoint(corner[1], mark, corner[1], corner[2] * inset, corner[3] * inset)
+        end)
+      end
+    end
+  end
+
+  mark.glowBack = mark:CreateTexture(nil, "OVERLAY", nil, 0)
+  mark.glowBack:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+  mark.glowBack:SetVertexColor(0, 0, 0, 0.6) -- darkens the icon's rim so the halo reads on a light icon
+  mark.glowBack:SetPoint("CENTER", mark, "CENTER", 0, 0)
+  mark.glow = mark:CreateTexture(nil, "OVERLAY", nil, 1)
   mark.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
   mark.glow:SetBlendMode("ADD")
   mark.glow:SetPoint("CENTER", mark, "CENTER", 0, 0)
-  mark.dotEdge = mark:CreateTexture(nil, "OVERLAY", nil, 1)
+  mark.dotEdge = mark:CreateTexture(nil, "OVERLAY", nil, 2)
   mark.dotEdge:SetColorTexture(0, 0, 0, 1)
   mark.dotEdge:SetPoint("TOPRIGHT", mark, "TOPRIGHT", 0, 0)
-  mark.dot = mark:CreateTexture(nil, "OVERLAY", nil, 2)
+  mark.dot = mark:CreateTexture(nil, "OVERLAY", nil, 3)
   mark.dot:SetPoint("TOPRIGHT", mark, "TOPRIGHT", -1, -1)
-  Style(mark)
+
+  if mark.CreateAnimationGroup then
+    mark.pulse = mark:CreateAnimationGroup()
+    mark.pulse:SetLooping("BOUNCE")
+    local fade = mark.pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(0.3)
+    fade:SetDuration(0.7)
+    fade:SetSmoothing("IN_OUT")
+  end
   mark:Hide()
+  Style(mark)
   button[MARK_KEY] = mark
   marks[#marks + 1] = mark
   return mark
@@ -516,7 +609,10 @@ end
 local function SetMark(button, on)
   if not on and not button[MARK_KEY] then return end
   local mark = MarkOf(button)
-  if mark then mark:SetShown(on and true or false) end
+  if mark then
+    mark:SetShown(on and true or false)
+    ApplyPulse(mark)
+  end
 end
 
 -- A list of Forever Trinket Menu: its buttons each hold the item they show.
@@ -810,7 +906,7 @@ events:SetScript("OnEvent", function(self, event, name)
     end
     if not ns.COLORS[db.color] then db.color = "green" end
     if not ns.STYLE_NAMES[db.style] then db.style = "border" end
-    db.size = math.max(1, math.min(3, math.floor(db.size)))
+    db.size = math.max(1, math.min(ns.MAX_SIZE, math.floor(db.size)))
     NameAreas()
     HookTooltips()
     self:UnregisterEvent("ADDON_LOADED")
