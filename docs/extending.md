@@ -1,0 +1,54 @@
+# Extending the addon
+
+All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
+
+## After a game update
+
+1. Find the build: open `https://wago.tools/api/builds`, key `wowf`, newest `version`.
+2. `tools\fetch_db.py <folder> <build>`
+3. `tools\gen_areas.py <folder>`
+4. `tools\audit_db.py <folder>` and fix each line it prints (table below).
+5. `tools\test.py`, `tools\mutate.py`
+6. Raise `## Version` in the `.toc`, copy `addon\BiomeTrinkets` into the game's `Interface\AddOns`, test in game
+   with `/biome`.
+
+## What the audit prints, and the fix
+
+| Audit line | Fix in `Data.lua` |
+|---|---|
+| `MISSING in the addon: <area>` | Add the name to `BIOME_PLACES[<biome>]` |
+| `IN THE ADDON ONLY: <area>` | Remove it from `BIOME_PLACES`, or add its other name to `PLACE_ALIASES` |
+| `PROBLEM <item>` under biome items | Add `[itemID] = { "<biome>" }` to `BIOME_ITEMS` |
+| `NOT LISTED <item>` under named places | Add to `PLACE_ITEMS`, then run `gen_areas.py` again |
+| `NOT LISTED set` | Add to `SETS`: `name`, `need` (pieces), `pieces`, and `biomes`, `places` or `kinds` |
+| A capitalised word that is a creature | New creature kind, below |
+
+## Adding by hand
+
+| New thing | Steps |
+|---|---|
+| **Zone or dungeon in a biome** | Name into `BIOME_PLACES[<biome>]`. If the client calls it something else, `PLACE_ALIASES` |
+| **Biome item** | `BIOME_ITEMS[itemID] = { "<biome>", ... }` |
+| **Place item** | `PLACE_ITEMS[itemID] = { "<zone>", ... }` |
+| **Creature item** | Usually nothing: it is read from the tooltip. If not, `KIND_ITEMS[itemID] = { "<kind>" }` |
+| **Dungeon's enemy kind** | `PLACE_KINDS["<dungeon>"] = { "<kind>" }`. Only where the dungeon is plainly one kind |
+| **Creature kind the game has a type for** | `KIND_NAMES`, `KIND_WORDS`, and its type number in `KIND_IDS` |
+| **Creature kind with no type** (Trolls) | `KIND_NAMES`, `KIND_WORDS`, and `KIND_WITHIN` = its creature type, or `"any"` |
+| **New wording in tooltips** | Biome: `BIOME_WORDS` (with "areas") or `BIOME_PHRASES` (without). Creature: `VERSUS_WORDS` / `VERSUS_PHRASES` in `BiomeTrinkets.lua` |
+| **Whole new biome** | Its AreaGroup into `BIOME_GROUPS` in `tools/gamedata.py`; then `BIOME_NAMES`, `BIOME_PLACES`, `BIOME_WORDS`; and `BIOME_ORDER` in `Options.lua` |
+
+Finding a new biome's AreaGroup: take an item whose text names it, look up its spells in
+`SpellCastingRequirements.csv`, and read `RequiredAreasID`. `AreaGroupMember.csv` lists that group's areas.
+
+## Without the tables
+
+- A wrong or missing place or item can be fixed in game: `/biome config`, own mappings. Nothing to release.
+- `/biome` in the place prints the names the client uses. Use exactly those in `Data.lua`.
+- `/biome target` on an enemy shows whether its kind is readable there.
+
+## Rules for the lists
+
+- Item IDs, not names. Names in comments only; `(s)` marks a spell's name where the item's is unknown.
+- Place names in English, as the tables write them. `Areas.lua` covers other languages by ID.
+- Skip items and sets of other game modes that the client also carries: item IDs 2xxxxx, set IDs 16xx to 19xx.
+- `PLACE_KINDS` is judgement, not game data. Keep it to places nobody would argue about.

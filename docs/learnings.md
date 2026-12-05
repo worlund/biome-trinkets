@@ -1,0 +1,84 @@
+# Learnings
+
+Client 1.60.1 (build 71309), interface 16001. Written 2026-12-05.
+
+## How it works
+
+1. **Place**: zone, subzone and instance names from the client, normalised (`Key`), looked up in the biome lists.
+2. **Target**: creature type if readable, else the target's tooltip, else the place's usual kind (`PLACE_KINDS`).
+3. **Item**: its biomes, places and kinds from `Data.lua`, else read from its own tooltip text.
+4. **Own mappings** (`BiomeTrinketsDB.places` / `.items`) are laid over the lists, saved as differences only.
+5. **Mark**: runs after each redraw of the trinket menu addon's lists, and on zone, target and gear changes.
+
+## What the client allows
+
+| Wanted | Result |
+|---|---|
+| Biome of where you are | **No API.** Derived from the place name |
+| Zone, subzone, instance name | Readable, in and out of combat |
+| Area name from an area ID | `C_Map.GetAreaInfo(id)`, in the client's language |
+| Target's creature type | **Hidden inside dungeons**, even out of combat. Expected readable outdoors |
+| Target's rank (elite, boss) | Readable inside dungeons |
+| Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
+| Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText` |
+| Line in every item tooltip | `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, fn)` |
+
+- Anything may come back as a **secret value**: no comparing, arithmetic, indexing or string methods on it.
+  `type()` still says "string" or "number", so only `issecretvalue()` tells. Use `Plain()`.
+- A new addon folder, or a new file in the `.toc`, needs a full client restart. Otherwise `/reload`.
+- The client's API docs and UI source: `forever` branch of github.com/Gethe/wow-ui-source.
+
+## Game data
+
+Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?build=<build>`.
+
+| Fact | Where |
+|---|---|
+| A biome is an AreaGroup | `AreaGroupMember`: 9161 forest, 9162 marsh, 9163 wasteland, 9164 snowy, 9165 mountain, 9202 haunted, 9203 volcanic, 9324 cavern, 9326 city, 9097 desert |
+| An item's spells | `ItemXItemEffect` → `ItemEffect.SpellID` |
+| A spell's area list | `SpellCastingRequirements.RequiredAreasID`, also on spells it triggers (`SpellEffect.EffectTriggerSpell`) |
+| A spell's text | `Spell.Description_lang` |
+| Set bonuses | `ItemSetSpell` (`Threshold` = pieces needed), pieces in `ItemSet` |
+
+- Some biome items have no area list on their spells: the biome is only in the text. Check both.
+- Items changed by hotfix have no `ItemSparse` row, so no name. Their IDs and spells are there.
+- Some areas in the biome lists have no name in `AreaTable` (new raid wings). `Areas.lua` carries their IDs.
+- The tables do not say which creatures a "Troll" or "Plant" bonus applies to. Only item text names the kind.
+- The client also carries items and sets of other game modes. Presence in the tables is not proof of existence.
+- Guide sites were incomplete: no Volcanic list, 17 biome items and all sets missing.
+
+## The trinket menu addon
+
+- The marks are drawn on another addon's buttons without editing it: its lists hang off one global frame, each
+  button carries the item it shows, and every redraw goes through a few of its methods (`hooksecurefunc`).
+- Its bar buttons are protected: their mark frame is made ahead of need, never in combat.
+- These are its internals. If an update renames them the marks stop, without errors. Re-read its source then.
+- Which addon, which fields and which version: `MarkAll` and `HookMenu` in `BiomeTrinkets.lua`, and
+  `docs/local/other-addons.md` where that exists (not committed).
+
+## Seen in game
+
+| Seen (2026-12-05) | Not yet seen |
+|---|---|
+| Addon loads; `/biome` reads zone and subzone (Western Plaguelands) | The mark on a trinket menu button |
+| Instance name read (Scholomance: Haunted, Stronghold or City) | A bonus shown as active |
+| Target's kind hidden in Scholomance, rank readable | Whether the target's tooltip is readable in a dungeon |
+| Settings window draws; own-mapping chips shown | Target's kind outdoors |
+| Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Minimap button; area names from IDs; sets; all of 1.3.0 |
+
+## Pitfalls
+
+| Trap | Rule |
+|---|---|
+| Lists from guide sites | Use the game tables and `audit_db.py` |
+| "Troll" treated as a creature type | Kinds without a type go in `KIND_WITHIN`: name or place decides |
+| A set piece marked when one piece is worn | A set counts only at `need` pieces (`wornPieces`) |
+| A kind word anywhere in a tooltip counts | Only in a sentence that says against / fighting / damage to / as much |
+| Biome phrases without "areas" ("Strongholds and Cities", "in swamps") | `BIOME_PHRASES` |
+| Place names compared raw | Always through `Key`: lower case, no leading "the", no spaces or punctuation |
+| Test stub returning a function for every unknown field | Frames return nil for unknown fields; the stub must too |
+| Secret stand-in caught by `type()` checks | The stand-in must report "string" / "number", or guards go untested |
+| Test firing events the addon never registered | The test's `Fire` only delivers registered events |
+| lupa's `%a` matches bytes above 127 | A non-Latin name test cannot tell `%a` rules apart offline |
+| Python in a Bash heredoc with apostrophes | Fails. Write the script to a file and run it |
+| `/reload` after adding a file to the `.toc` | Not enough. Restart the client |

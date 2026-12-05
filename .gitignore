@@ -1,0 +1,9 @@
+__pycache__/
+dist/
+
+# This machine only: paths, account names. Never commit.
+LOCAL.md
+local.json
+
+# Notes that name addons we do not own. Never commit.
+docs/local/

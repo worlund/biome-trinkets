@@ -1,0 +1,58 @@
+# Biome Trinkets
+
+A WoW Forever addon (client 1.60.1, interface 16001). It marks the items whose bonus is active right now:
+
+- **Biome items**: stronger in one kind of area (Briarwood Reed in Marsh and Swamp areas).
+- **Place items**: only work in named zones (Swamp Roamer's Band in Dustwallow Marsh).
+- **Creature items**: stronger against one kind of enemy (Cannonball Runner against Undead).
+- **Armour sets** with such a bonus, once enough pieces are worn.
+
+It draws a mark on those items in the trinket menu addon it supports (bar, lists, pinned lists) and adds a line
+to their tooltips. That addon is optional and is not modified; the `.toc` names it under `OptionalDeps`.
+
+## Install
+
+1. Download `BiomeTrinkets-<version>.zip` from the [latest release](https://github.com/worlund/biome-trinkets/releases/latest).
+2. Extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that you get
+   `AddOns\BiomeTrinkets\BiomeTrinkets.toc`.
+3. Restart the game fully and tick **Biome Trinkets** in the AddOns list.
+
+Type `/biome` in game to check it sees where you are.
+
+## Use
+
+| Do | How |
+|---|---|
+| See what it sees | `/biome` |
+| Settings and your own mappings | minimap button, or `/biome config` |
+| What the client reveals about your target | `/biome target` |
+| Tooltip line / minimap button on or off | `/biome tooltip`, `/biome minimap` |
+| Drop all your own mappings | `/biome reset` |
+
+Own mappings: open the settings, pick **This place** or **An item**, click the biomes or enemy kinds that apply.
+A chip with `*` is one you changed.
+
+## Project
+
+| Path | What |
+|---|---|
+| `addon/BiomeTrinkets/Data.lua` | The lists: biome places, items, sets, creature kinds. **Edit this to extend.** |
+| `addon/BiomeTrinkets/Areas.lua` | Area IDs per biome. Generated, never edited by hand. |
+| `addon/BiomeTrinkets/BiomeTrinkets.lua` | Logic: place, target, item lookup, marks, tooltips, `/biome`. |
+| `addon/BiomeTrinkets/Options.lua` | Settings window and minimap button. |
+| `tools/` | Tests, the game-data audit, the generator. |
+| `docs/extending.md` | How to add zones, creatures, items and sets after a game update. |
+| `docs/learnings.md` | What was learned about the client, the data and the trinket menu. |
+
+## Commands
+
+For changing the addon. Needs Python 3 with `lupa` (`pip install lupa`). Run from the project root, for example
+`python tools\test.py`.
+
+| Command | Does |
+|---|---|
+| `tools\test.py` | Runs the addon under Lua 5.1 against a stand-in client. Must print `ok`. |
+| `tools\mutate.py` | Breaks the addon on purpose; every break must be caught by the test. |
+| `tools\fetch_db.py <folder> [build]` | Downloads the game's data tables. |
+| `tools\gen_areas.py <folder>` | Writes `Areas.lua` from the tables. |
+| `tools\audit_db.py <folder> [-v]` | Compares the addon with the tables. Must print `no problems`. |

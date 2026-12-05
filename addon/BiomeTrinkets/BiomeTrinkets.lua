@@ -1,0 +1,827 @@
+-- Biome Trinkets: marks the items that are stronger where you are, or against
+-- what you are fighting.
+--
+-- WoW Forever has items that only work, or work better, in one kind of area
+-- (Briarwood Reed in Marsh and Swamp areas). The game does not tell an addon
+-- which kind of area you are in, but it does tell where you are, and the
+-- areas of each kind are a fixed list (Data.lua). Other items are stronger
+-- against one kind of creature (Cannonball Runner against Undead): that is
+-- read from your target where the client allows it, and from the dungeon you
+-- are in where it does not. This addon looks both up and then
+--   * marks those items in Forever Trinket Menu's bar, its lists and its
+--     pinned lists, and
+--   * adds a line to their tooltips.
+-- Forever Trinket Menu is not changed: its lists are redrawn by a few methods
+-- of one global frame, and this addon runs after each of them.
+--
+-- Where the lists are wrong or short, your own mappings (Options.lua writes
+-- them) are laid over them: a place's biomes and creature kinds, and an
+-- item's.
+local ADDON, ns = ...
+
+local MENU = "ForeverTrinketMenuEventFrame" -- Forever Trinket Menu's own object
+local MARK_KEY = "BiomeTrinketsMark"
+local TITLE = "|cff40ff66Biome Trinkets|r: "
+ns.TITLE = TITLE
+
+ns.COLOR_ORDER = { "green", "gold", "cyan", "white", "pink", "orange" }
+ns.COLORS = {
+  green = { 0.25, 1, 0.4 }, gold = { 1, 0.82, 0.1 }, cyan = { 0.3, 0.85, 1 },
+  white = { 1, 1, 1 }, pink = { 1, 0.4, 0.8 }, orange = { 1, 0.55, 0.15 },
+}
+ns.STYLE_ORDER = { "border", "glow", "corner" }
+ns.STYLE_NAMES = { border = "Border", glow = "Glow", corner = "Corner" }
+
+local function Defaults()
+  return {
+    tooltip = true,        -- the line in item tooltips
+    creature = true,       -- items that are stronger against a kind of creature
+    style = "border", color = "green", size = 2,
+    minimap = { hide = false, minimapPos = 215 }, -- the names LibDBIcon uses
+    places = {},           -- place key -> { name, biomes = { biome = on }, kinds = { kind = on } }
+    items = {},            -- item ID   -> { name, biomes = { ... }, kinds = { ... } }
+  }
+end
+
+local db
+local active = {}        -- biome -> true, for where you are now
+local places = {}        -- place key -> the name the client gave
+local seen = {}          -- the same, in order: the dungeon or zone first, then the subzone
+local kinds = {}         -- creature kind -> true, for what you are fighting now
+local kindSource = {}    -- creature kind -> "target" or "place": what said so
+local kindHidden = false -- an enemy is targeted and nothing tells what it is
+local scanned = {}       -- item ID -> { biomes, kinds } read from its tooltip, or false
+local wornPieces = {}    -- armour set -> how many of its pieces you wear
+
+-- A value the client will not let addon code look at counts as missing.
+local function Plain(value)
+  if issecretvalue and issecretvalue(value) then return nil end
+  return value
+end
+
+-- "The Temple of Atal'Hakkar" and "Temple of Atal'Hakkar" are one place.
+local function Key(name)
+  if type(name) ~= "string" then return nil end
+  -- Spaces and punctuation go; letters of any alphabet stay.
+  local key = name:lower():gsub("^the ", ""):gsub("[%s%p%c]", "")
+  return key ~= "" and key or nil
+end
+
+-- The word (or words) as a whole, not as part of a longer one.
+local function HasWord(text, word)
+  return text:find("%f[%a]" .. word:gsub("%p", "%%%0") .. "%f[%A]") ~= nil
+end
+
+function ns.Accent()
+  return ns.COLORS[db and db.color] or ns.COLORS.green
+end
+
+-------------------------------------------------------------------------------
+-- Lookups, built once from Data.lua
+-------------------------------------------------------------------------------
+local placeBiomes = {} -- place key -> { biome, ... }
+for biome, list in pairs(ns.BIOME_PLACES) do
+  for _, place in ipairs(list) do
+    local key = Key(place)
+    placeBiomes[key] = placeBiomes[key] or {}
+    table.insert(placeBiomes[key], biome)
+  end
+end
+
+local placeKinds = {} -- place key -> { creature kind, ... }
+for place, list in pairs(ns.PLACE_KINDS) do placeKinds[Key(place)] = list end
+
+for alias, place in pairs(ns.PLACE_ALIASES) do
+  placeBiomes[Key(alias)] = placeBiomes[Key(place)]
+  placeKinds[Key(alias)] = placeKinds[Key(place)]
+end
+
+local itemPlaces = {} -- item ID -> { place key = true }
+for itemID, list in pairs(ns.PLACE_ITEMS) do
+  itemPlaces[itemID] = {}
+  for _, place in ipairs(list) do itemPlaces[itemID][Key(place)] = true end
+end
+
+local kindOfWord = {} -- "undead" -> "undead", "beasts" -> "beast"
+for kind, words in pairs(ns.KIND_WORDS) do
+  for _, word in ipairs(words) do kindOfWord[word] = kind end
+end
+
+local setOfItem = {} -- item ID -> the armour set it is a piece of
+for _, set in ipairs(ns.SETS) do
+  for _, itemID in ipairs(set.pieces) do setOfItem[itemID] = set end
+end
+
+-- The same area lists by ID (Areas.lua), under the names this client gives
+-- them: its own language, and areas the English lists have no name for.
+local function NameAreas()
+  if not (C_Map and C_Map.GetAreaInfo) then return end
+  local function named(areaID)
+    local ok, name = pcall(C_Map.GetAreaInfo, areaID)
+    return ok and Key(Plain(name)) or nil
+  end
+  for biome, ids in pairs(ns.BIOME_AREAS or {}) do
+    for _, areaID in ipairs(ids) do
+      local key = named(areaID)
+      if key then
+        local list = placeBiomes[key] or {}
+        local has = false
+        for _, other in ipairs(list) do has = has or other == biome end
+        if not has then list[#list + 1] = biome end
+        placeBiomes[key] = list
+      end
+    end
+  end
+  for itemID, ids in pairs(ns.PLACE_ITEM_AREAS or {}) do
+    for _, areaID in ipairs(ids) do
+      local key = named(areaID)
+      if key then
+        itemPlaces[itemID] = itemPlaces[itemID] or {}
+        itemPlaces[itemID][key] = true
+      end
+    end
+  end
+end
+
+-------------------------------------------------------------------------------
+-- What the lists say, and what you say
+-------------------------------------------------------------------------------
+-- What an item's own tooltip says, for an item Data.lua does not list. Read
+-- once per item.
+--   biomes: a line with "areas" and a biome's word in it, or one of the ways
+--     a biome is named without "areas" ("Strongholds and Cities").
+--   kinds: a sentence that names a creature kind as what the item is used
+--     on: "against ...", "when fighting ...", "damage to Undead", "as much
+--     damage to Fire Elementals".
+local VERSUS_WORDS = { "against", "fighting", "versus", "vs", "attacking", "slaying" }
+local VERSUS_PHRASES = { "damage to", "done to", "as much" }
+
+local function ScanTooltip(itemID)
+  if scanned[itemID] ~= nil then return scanned[itemID] end
+  if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return false end
+  local ok, data = pcall(C_TooltipInfo.GetItemByID, itemID)
+  data = ok and Plain(data)
+  if type(data) ~= "table" or type(data.lines) ~= "table" then return false end -- not loaded yet: ask again later
+  local biomes, kindList, has = {}, {}, {}
+  for _, line in ipairs(data.lines) do
+    local text = Plain(line.leftText)
+    text = type(text) == "string" and text:lower() or ""
+    if HasWord(text, "areas") then
+      for biome, words in pairs(ns.BIOME_WORDS) do
+        for _, word in ipairs(words) do
+          if not has[biome] and HasWord(text, word) then
+            has[biome] = true
+            biomes[#biomes + 1] = biome
+          end
+        end
+      end
+    end
+    for biome, phrases in pairs(ns.BIOME_PHRASES) do
+      for _, phrase in ipairs(phrases) do
+        if not has[biome] and text:find(phrase, 1, true) then
+          has[biome] = true
+          biomes[#biomes + 1] = biome
+        end
+      end
+    end
+    for sentence in text:gsub("vs%.", "vs"):gmatch("[^%.]+") do
+      local versus = false
+      for _, word in ipairs(VERSUS_WORDS) do versus = versus or HasWord(sentence, word) end
+      for _, phrase in ipairs(VERSUS_PHRASES) do versus = versus or sentence:find(phrase, 1, true) ~= nil end
+      if versus then
+        for word, kind in pairs(kindOfWord) do
+          if not has[kind] and HasWord(sentence, word) then
+            has[kind] = true
+            kindList[#kindList + 1] = kind
+          end
+        end
+      end
+    end
+  end
+  scanned[itemID] = (#biomes > 0 or #kindList > 0) and { biomes = biomes, kinds = kindList } or false
+  return scanned[itemID]
+end
+
+local function SetOf(list)
+  local set = {}
+  for _, value in ipairs(list or {}) do set[value] = true end
+  return set
+end
+
+-- What the built-in lists say. subject: "places" (id: a place key) or "items"
+-- (id: an item ID). field: "biomes" or "kinds".
+local function BaseSet(subject, id, field)
+  if subject == "places" then
+    return SetOf(field == "biomes" and placeBiomes[id] or placeKinds[id])
+  end
+  local set
+  local listed
+  if field == "biomes" then listed = ns.BIOME_ITEMS[id] else listed = ns.KIND_ITEMS[id] end
+  if listed then
+    set = SetOf(listed)
+  elseif field == "biomes" and itemPlaces[id] then
+    set = {} -- an item of named places is not also read as a biome's
+  else
+    local read = ScanTooltip(id)
+    set = SetOf(read and read[field] or nil)
+  end
+  -- A piece of an armour set has the set's bonus once enough of it is worn.
+  local worn = setOfItem[id]
+  if worn and (wornPieces[worn] or 0) >= worn.need then
+    for _, value in ipairs(worn[field] or {}) do set[value] = true end
+  end
+  return set -- (WornSet says the same further down, for the places a set names)
+end
+
+-- The same with your own mappings laid over it.
+local function EffectiveSet(subject, id, field)
+  local set = BaseSet(subject, id, field)
+  local own = db and db[subject] and db[subject][id]
+  for value, on in pairs(type(own) == "table" and type(own[field]) == "table" and own[field] or {}) do
+    set[value] = on and true or nil
+  end
+  return set
+end
+
+-- A set's members, in the order of their names.
+local function Members(set, names)
+  local out = {}
+  for value in pairs(set) do
+    if names[value] then out[#out + 1] = value end
+  end
+  table.sort(out, function(a, b) return names[a] < names[b] end)
+  return out
+end
+
+-------------------------------------------------------------------------------
+-- Where you are
+-------------------------------------------------------------------------------
+local function ReadPlace()
+  local found, order = {}, {}
+  local function add(name)
+    name = Plain(name)
+    local key = Key(name)
+    if key and not found[key] then
+      found[key] = name
+      order[#order + 1] = { key = key, name = name }
+    end
+  end
+  -- In the open world the instance is the continent, which is in no list.
+  if Plain((IsInInstance())) then add((GetInstanceInfo())) end
+  add(GetRealZoneText())
+  add(GetZoneText())
+  add(GetSubZoneText())
+  add(GetMinimapZoneText())
+
+  local now = {}
+  for key in pairs(found) do
+    for biome in pairs(EffectiveSet("places", key, "biomes")) do now[biome] = true end
+  end
+  active, places, seen = now, found, order
+end
+
+-------------------------------------------------------------------------------
+-- What you are fighting
+-------------------------------------------------------------------------------
+-- The kind in the target's own tooltip ("Level 58 Undead (Elite)"), for where
+-- UnitCreatureType is hidden. A kind, false for a kind no item cares about,
+-- nil when the tooltip cannot be read either.
+local function TooltipKind()
+  if not (C_TooltipInfo and C_TooltipInfo.GetUnit) then return nil end
+  local ok, result = pcall(function()
+    local data = Plain(C_TooltipInfo.GetUnit("target"))
+    local lines = type(data) == "table" and Plain(data.lines)
+    for index, line in ipairs(type(lines) == "table" and lines or {}) do
+      local text = type(Plain(line)) == "table" and Plain(line.leftText)
+      text = type(text) == "string" and text:lower() or ""
+      if index > 1 and HasWord(text, "level") then -- line 1 is the name, which may hold a kind's word
+        for word, kind in pairs(kindOfWord) do
+          if HasWord(text, word) then return kind end
+        end
+        return false
+      end
+    end
+    return nil
+  end)
+  if ok then return result end
+  return nil
+end
+
+-- The kind of the enemy you have targeted. Inside dungeons the client hides
+-- UnitCreatureType, in and out of combat (seen in Scholomance on 2026-12-05).
+-- Then the target's tooltip is tried, and after that, or with no enemy
+-- targeted, what most of the place is made of.
+--
+-- A kind the game has no type for (Trolls, which it calls Humanoids) cannot
+-- be read off a target at all. A Humanoid target counts as one when its name
+-- says so, or when the place is said to be full of them.
+local function ReadTarget()
+  local now, from = {}, {}
+  local known, enemy = false, false
+  local placeSays = {}
+  for key in pairs(places) do
+    for kind in pairs(EffectiveSet("places", key, "kinds")) do placeSays[kind] = true end
+  end
+  if Plain(UnitExists("target")) and Plain(UnitCanAttack("player", "target")) then
+    enemy = true
+    local name, id = UnitCreatureType("target")
+    name, id = Plain(name), Plain(id)
+    local kind
+    if id ~= nil or name ~= nil then
+      known = true -- readable: a kind no item cares about still means "not the place's"
+      kind = ns.KIND_IDS[id] or (type(name) == "string" and kindOfWord[name:lower()])
+    else
+      kind = TooltipKind()
+      known = kind ~= nil
+    end
+    if kind then now[kind], from[kind] = true, "target" end
+    if known then
+      local called = Plain((UnitName("target")))
+      called = type(called) == "string" and called:lower() or ""
+      for narrow, wide in pairs(ns.KIND_WITHIN) do
+        if wide == kind or wide == "any" then
+          for _, word in ipairs(ns.KIND_WORDS[narrow]) do
+            if HasWord(called, word) then now[narrow], from[narrow] = true, "target" end
+          end
+          if not now[narrow] and placeSays[narrow] then now[narrow], from[narrow] = true, "place" end
+        end
+      end
+    end
+  end
+  if not known then
+    for kind in pairs(placeSays) do now[kind], from[kind] = true, "place" end
+  end
+  kinds, kindSource = now, from
+  kindHidden = enemy and not known and next(now) == nil
+end
+
+-------------------------------------------------------------------------------
+-- Items
+-------------------------------------------------------------------------------
+-- How many pieces of each armour set you wear.
+local function ReadWorn()
+  wornPieces = {}
+  for slotID = 1, 19 do
+    local set = setOfItem[Plain(GetInventoryItemID("player", slotID))]
+    if set then wornPieces[set] = (wornPieces[set] or 0) + 1 end
+  end
+end
+
+-- The armour set an item is a piece of, when you wear enough of it for its bonus.
+local function WornSet(itemID)
+  local set = setOfItem[itemID]
+  if set and (wornPieces[set] or 0) >= set.need then return set end
+end
+
+-- What an item needs: its biomes, its places and the creature kinds it is
+-- stronger against. Nothing for any other item.
+local function Needs(itemID)
+  itemID = Plain(itemID)
+  if type(itemID) ~= "number" then return nil end
+  local biomes = Members(EffectiveSet("items", itemID, "biomes"), ns.BIOME_NAMES)
+  local against = (db and db.creature) and Members(EffectiveSet("items", itemID, "kinds"), ns.KIND_NAMES) or {}
+  local where = itemPlaces[itemID]
+  local set = WornSet(itemID)
+  if set and set.places then
+    where = {}
+    for _, place in ipairs(set.places) do where[Key(place)] = true end
+  end
+  return #biomes > 0 and biomes or nil, where, #against > 0 and against or nil
+end
+
+-- Its bonus for a place: true here, false elsewhere, nil if it has none.
+local function WorksHere(itemID)
+  local biomes, where = Needs(itemID)
+  if not biomes and not where then return nil end
+  for _, biome in ipairs(biomes or {}) do
+    if active[biome] then return true end
+  end
+  for key in pairs(where or {}) do
+    if places[key] then return true end
+  end
+  return false
+end
+
+-- Its bonus against a kind of creature: true now, false not now, nil if it
+-- has none. With true, also what said so: "target" or "place".
+local function WorksOnTarget(itemID)
+  local _, _, against = Needs(itemID)
+  if not against then return nil end
+  for _, kind in ipairs(against) do
+    if kinds[kind] then return true, kindSource[kind] end
+  end
+  return false
+end
+
+-- true: the item gets a bonus now. false: it has one, not now. nil: no such item.
+local function Works(itemID)
+  local here, onTarget = WorksHere(itemID), WorksOnTarget(itemID)
+  if here == nil and onTarget == nil then return nil end
+  return (here or onTarget) and true or false
+end
+
+local function NamesOf(list, names)
+  local out = {}
+  for _, value in ipairs(list or {}) do out[#out + 1] = names[value] end
+  return out
+end
+
+-- "Marsh and Swamp" / "Dustwallow Marsh, Swamp of Sorrows", for the tooltip and /biome.
+local function HereText(itemID)
+  local out = NamesOf((Needs(itemID)), ns.BIOME_NAMES)
+  local set = WornSet(itemID)
+  for _, place in ipairs(ns.PLACE_ITEMS[itemID] or set and set.places or {}) do out[#out + 1] = place end
+  return table.concat(out, ", ")
+end
+
+-- "Undead" / "Demons, Undead".
+local function AgainstText(itemID)
+  local _, _, against = Needs(itemID)
+  return table.concat(NamesOf(against, ns.KIND_NAMES), ", ")
+end
+
+-- Both, for /biome: "Forest and Grassland; against Beasts".
+local function NeedsText(itemID)
+  local here, against = HereText(itemID), AgainstText(itemID)
+  if against ~= "" then against = "against " .. against end
+  return here .. ((here ~= "" and against ~= "") and "; " or "") .. against
+end
+
+-------------------------------------------------------------------------------
+-- The mark
+-------------------------------------------------------------------------------
+local marks = {}
+
+-- Border: an edge inside the icon. Glow: the action bar's coloured halo.
+-- Corner: a small square in the top right.
+local function Style(mark)
+  local color, style, size = ns.Accent(), db.style, db.size
+  for index, edge in ipairs(mark.edges) do
+    edge:SetShown(style == "border")
+    edge:SetColorTexture(color[1], color[2], color[3], 1)
+    if index <= 2 then edge:SetHeight(size) else edge:SetWidth(size) end
+  end
+  local width = mark.owner.GetWidth and mark.owner:GetWidth() or 0
+  if not width or width <= 0 then width = 36 end
+  mark.glow:SetShown(style == "glow")
+  mark.glow:SetSize(width * 1.72, width * 1.72)
+  mark.glow:SetVertexColor(color[1], color[2], color[3], 0.55 + size * 0.15)
+  local dot = 4 + size * 2
+  mark.dot:SetShown(style == "corner")
+  mark.dot:SetSize(dot, dot)
+  mark.dot:SetColorTexture(color[1], color[2], color[3], 1)
+  mark.dotEdge:SetShown(style == "corner")
+  mark.dotEdge:SetSize(dot + 2, dot + 2)
+end
+
+local function MarkOf(button)
+  local mark = button[MARK_KEY]
+  if mark then return mark end
+  -- A button that casts is the game's to guard in combat: leave it until
+  -- after (the end of combat marks everything again).
+  if button.IsProtected and button:IsProtected() and InCombatLockdown and InCombatLockdown() then
+    return nil
+  end
+  mark = CreateFrame("Frame", nil, button)
+  mark:SetAllPoints(button)
+  mark:SetFrameLevel(button:GetFrameLevel() + 6) -- over the cooldown swipe
+  mark.owner = button
+  mark.edges = {}
+  local function edge(point, relPoint)
+    local texture = mark:CreateTexture(nil, "OVERLAY")
+    texture:SetPoint(point, mark, point, 0, 0)
+    texture:SetPoint(relPoint, mark, relPoint, 0, 0)
+    mark.edges[#mark.edges + 1] = texture
+  end
+  edge("TOPLEFT", "TOPRIGHT")       -- 1, 2: top and bottom, sized by height
+  edge("BOTTOMLEFT", "BOTTOMRIGHT")
+  edge("TOPLEFT", "BOTTOMLEFT")     -- 3, 4: left and right, sized by width
+  edge("TOPRIGHT", "BOTTOMRIGHT")
+  mark.glow = mark:CreateTexture(nil, "OVERLAY")
+  mark.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+  mark.glow:SetBlendMode("ADD")
+  mark.glow:SetPoint("CENTER", mark, "CENTER", 0, 0)
+  mark.dotEdge = mark:CreateTexture(nil, "OVERLAY", nil, 1)
+  mark.dotEdge:SetColorTexture(0, 0, 0, 1)
+  mark.dotEdge:SetPoint("TOPRIGHT", mark, "TOPRIGHT", 0, 0)
+  mark.dot = mark:CreateTexture(nil, "OVERLAY", nil, 2)
+  mark.dot:SetPoint("TOPRIGHT", mark, "TOPRIGHT", -1, -1)
+  Style(mark)
+  mark:Hide()
+  button[MARK_KEY] = mark
+  marks[#marks + 1] = mark
+  return mark
+end
+
+local function SetMark(button, on)
+  if not on and not button[MARK_KEY] then return end
+  local mark = MarkOf(button)
+  if mark then mark:SetShown(on and true or false) end
+end
+
+-- A list of Forever Trinket Menu: its buttons each hold the item they show.
+local function MarkList(frame)
+  if type(frame) ~= "table" or type(frame.buttons) ~= "table" then return end
+  for _, button in ipairs(frame.buttons) do
+    local item = button:IsShown() and button.item
+    SetMark(button, type(item) == "table" and Works(item.id) == true)
+  end
+end
+
+-- The bar: one button per equipment slot, showing what you wear there. These
+-- buttons get their mark made ahead of need, so that it can come on in combat.
+local function MarkSlots(buttons)
+  if type(buttons) ~= "table" then return end
+  for slotID, button in pairs(buttons) do
+    MarkOf(button)
+    SetMark(button, Works(GetInventoryItemID("player", slotID)) == true)
+  end
+end
+
+local function MarkAll()
+  local menu = _G[MENU]
+  if type(menu) ~= "table" then return end
+  MarkSlots(menu.slotButtons)
+  MarkSlots(type(menu.gearFrame) == "table" and menu.gearFrame.buttons or nil)
+  MarkList(menu.itemMenu)
+  MarkList(menu.pinned)
+  MarkList(menu.pinnedGear)
+end
+
+-- Forever Trinket Menu redraws a list by calling one of these on itself, so
+-- running after each keeps the marks right without touching its files.
+local hooked = false
+local function HookMenu()
+  local menu = _G[MENU]
+  if hooked or type(menu) ~= "table" then return end
+  hooked = true
+  local function after(method, fn)
+    if type(menu[method]) == "function" then hooksecurefunc(menu, method, fn) end
+  end
+  after("ShowItemMenu", function() MarkList(menu.itemMenu) end)
+  after("RefreshPinned", function() MarkList(menu.pinned) end)
+  after("RefreshPinnedGear", function() MarkList(menu.pinnedGear) end)
+end
+
+-- Everything again: where you are, what you fight, and every mark.
+local function Refresh()
+  HookMenu()
+  ReadWorn()
+  ReadPlace()
+  ReadTarget()
+  MarkAll()
+  if ns.OnRefresh then ns.OnRefresh() end
+end
+
+-------------------------------------------------------------------------------
+-- For the settings window (Options.lua)
+-------------------------------------------------------------------------------
+ns.Refresh = Refresh
+function ns.DB() return db end
+function ns.Seen() return seen end
+function ns.Now() return active, kinds, kindSource, kindHidden end
+function ns.Effective(subject, id, field) return EffectiveSet(subject, id, field) end
+
+function ns.Restyle()
+  for _, mark in ipairs(marks) do Style(mark) end
+end
+
+-- True when you have changed this value for this place or item.
+function ns.Changed(subject, id, field, value)
+  local own = db[subject][id]
+  return type(own) == "table" and type(own[field]) == "table" and own[field][value] ~= nil
+end
+
+-- Turns one biome or kind on or off for a place or an item. Only what differs
+-- from the built-in lists is kept.
+function ns.Toggle(subject, id, field, value, name)
+  local base = BaseSet(subject, id, field)[value] or false
+  local now = not (EffectiveSet(subject, id, field)[value] or false)
+  local own = db[subject][id] or {}
+  own.name = name or own.name
+  own[field] = own[field] or {}
+  if now == base then own[field][value] = nil else own[field][value] = now end
+  if not next(own.biomes or {}) and not next(own.kinds or {}) then own = nil end
+  db[subject][id] = own
+  Refresh()
+end
+
+function ns.Reset(subject, id)
+  db[subject][id] = nil
+  Refresh()
+end
+
+function ns.HasOwn(subject, id)
+  return db[subject][id] ~= nil
+end
+
+function ns.CountOwn()
+  local count = 0
+  for _ in pairs(db.places) do count = count + 1 end
+  for _ in pairs(db.items) do count = count + 1 end
+  return count
+end
+
+-- "Scholomance", "Haunted, Stronghold or City", "Undead (most of this place)": for /biome and the minimap button.
+function ns.Summary()
+  local here, biomes = {}, NamesOf(Members(active, ns.BIOME_NAMES), ns.BIOME_NAMES)
+  for _, place in ipairs(seen) do here[#here + 1] = place.name end
+  table.sort(here)
+  local SAID = { target = " (your target)", place = " (most of this place)" }
+  local members, enemies, mixed = Members(kinds, ns.KIND_NAMES), {}, false
+  for _, kind in ipairs(members) do
+    if kindSource[kind] ~= kindSource[members[1]] then mixed = true end
+  end
+  for _, kind in ipairs(members) do
+    enemies[#enemies + 1] = ns.KIND_NAMES[kind] .. (mixed and SAID[kindSource[kind]] or "")
+  end
+  local fighting
+  if #enemies > 0 then
+    fighting = table.concat(enemies, ", ") .. (mixed and "" or SAID[kindSource[members[1]]])
+  elseif kindHidden then
+    fighting = "the game hides what your target is here, and this place has no known kind"
+  end
+  return #here > 0 and table.concat(here, " / ") or "a place with no name",
+    #biomes > 0 and table.concat(biomes, ", ") or "none known for this place", fighting
+end
+
+-------------------------------------------------------------------------------
+-- Tooltips
+-------------------------------------------------------------------------------
+local function TooltipLine(tooltip, data)
+  if not (db and db.tooltip) or type(data) ~= "table" or not tooltip or not tooltip.AddLine then return end
+  local itemID = Plain(data.id)
+  local color = ns.Accent()
+  local function line(on, text)
+    if on then tooltip:AddLine(text, color[1], color[2], color[3], true) else tooltip:AddLine(text, 0.6, 0.6, 0.6, true) end
+  end
+  local set = setOfItem[itemID]
+  if set and not WornSet(itemID) then
+    line(false, ("%s: its bonus needs %d pieces worn"):format(set.name, set.need))
+  end
+  local here = WorksHere(itemID)
+  if here ~= nil then
+    line(here, "Biome bonus " .. (here and "active" or "not active") .. " here (" .. HereText(itemID) .. ")")
+  end
+  local onTarget, said = WorksOnTarget(itemID)
+  if onTarget ~= nil then
+    local why
+    if onTarget then
+      why = said == "target" and "active on your target" or "active (most of this place)"
+    else
+      why = kindHidden and "the game hides what your target is here" or "not active now"
+    end
+    line(onTarget, "Bonus against " .. AgainstText(itemID) .. ": " .. why)
+  end
+end
+
+local function HookTooltips()
+  if not (TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType) then
+    return
+  end
+  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+    pcall(TooltipLine, tooltip, data) -- a tooltip must never break because of this line
+  end)
+end
+
+-------------------------------------------------------------------------------
+-- /biome
+-------------------------------------------------------------------------------
+-- Every item you wear or carry, once.
+local function OwnedItems()
+  local owned, order = {}, {}
+  local function add(itemID)
+    itemID = Plain(itemID)
+    if type(itemID) == "number" and not owned[itemID] then
+      owned[itemID] = true
+      order[#order + 1] = itemID
+    end
+  end
+  for slotID = 1, 19 do add(GetInventoryItemID("player", slotID)) end
+  if C_Container and C_Container.GetContainerNumSlots then
+    for bag = 0, 4 do
+      for slot = 1, Plain(C_Container.GetContainerNumSlots(bag)) or 0 do
+        add(C_Container.GetContainerItemID(bag, slot))
+      end
+    end
+  end
+  return order
+end
+
+function ns.ItemName(itemID)
+  local name = C_Item and C_Item.GetItemNameByID and Plain(C_Item.GetItemNameByID(itemID))
+  return type(name) == "string" and name or ("item " .. itemID)
+end
+
+local function Status()
+  Refresh()
+  local here, biomes, fighting = ns.Summary()
+  print(TITLE .. "you are in " .. here)
+  print("  biomes: " .. biomes)
+  if fighting then print("  enemies: " .. fighting) end
+  local any = false
+  for _, itemID in ipairs(OwnedItems()) do
+    local works = Works(itemID)
+    if works ~= nil then
+      any = true
+      local label = works and "|cff40ff66active|r"
+        or (WorksHere(itemID) ~= nil and "|cff999999not here|r" or "|cff999999not now|r")
+      print(("  %s %s (%s)"):format(label, ns.ItemName(itemID), NeedsText(itemID)))
+    end
+  end
+  if not any then print("  you carry no item with a biome or creature bonus") end
+  local own = ns.CountOwn()
+  if own > 0 then print(("  %d of your own mappings in use"):format(own)) end
+  if type(_G[MENU]) ~= "table" then print("  Forever Trinket Menu is not loaded: tooltips only") end
+end
+
+-- /biome target: what the client lets an addon know about your target, here
+-- and now: its kind and rank, and the first lines of its tooltip.
+local function TargetInfo()
+  local function show(value)
+    if issecretvalue and issecretvalue(value) then return "|cffff6060hidden|r" end
+    return value == nil and "none" or tostring(value)
+  end
+  if not Plain(UnitExists("target")) then
+    print(TITLE .. "no target (or the client hides whether there is one)")
+    return
+  end
+  local kind, kindID = UnitCreatureType("target")
+  local fighting = InCombatLockdown and InCombatLockdown()
+  print(TITLE .. ("target kind: %s (id %s), rank: %s, %s"):format(show(kind), show(kindID),
+    show(UnitClassification("target")), fighting and "in combat" or "out of combat"))
+  local read = TooltipKind()
+  print("  kind from its tooltip: " .. (read and ns.KIND_NAMES[read] or read == false and "one no item cares about"
+    or "|cffff6060not readable|r"))
+  pcall(function()
+    local data = C_TooltipInfo and C_TooltipInfo.GetUnit and C_TooltipInfo.GetUnit("target")
+    if issecretvalue and issecretvalue(data) then print("  tooltip: " .. show(data)) return end
+    local lines = type(data) == "table" and data.lines
+    if issecretvalue and issecretvalue(lines) or type(lines) ~= "table" then print("  tooltip lines: " .. show(lines)) return end
+    for index = 1, math.min(#lines, 4) do
+      local line = lines[index]
+      print(("  tooltip line %d: %s"):format(index, (issecretvalue and issecretvalue(line)) and show(line) or show(line.leftText)))
+    end
+  end)
+end
+
+SLASH_BIOMETRINKETS1 = "/biome"
+SLASH_BIOMETRINKETS2 = "/biometrinkets"
+SlashCmdList.BIOMETRINKETS = function(message)
+  local command = (message or ""):lower():match("^%s*(%S*)")
+  if command == "tooltip" then
+    db.tooltip = not db.tooltip
+    print(TITLE .. "tooltip line " .. (db.tooltip and "on" or "off"))
+    Refresh()
+  elseif command == "target" then
+    TargetInfo()
+  elseif command == "config" or command == "options" or command == "settings" then
+    if ns.ToggleOptions then ns.ToggleOptions() end
+  elseif command == "minimap" then
+    db.minimap.hide = not db.minimap.hide
+    print(TITLE .. "minimap button " .. (db.minimap.hide and "hidden" or "shown"))
+    if ns.ApplyMinimap then ns.ApplyMinimap() end
+    Refresh()
+  elseif command == "reset" then
+    db.places, db.items = {}, {}
+    print(TITLE .. "your own mappings are gone; the built-in lists are back in use")
+    Refresh()
+  elseif command == "" then
+    Status()
+  else
+    print(TITLE .. "/biome: where you are and which of your items work here. /biome config: settings and your own"
+      .. " mappings. /biome target: what the client tells about your target. /biome tooltip, /biome minimap:"
+      .. " turn the tooltip line or the minimap button on or off. /biome reset: drop your own mappings.")
+  end
+end
+
+-------------------------------------------------------------------------------
+-- Events
+-------------------------------------------------------------------------------
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:SetScript("OnEvent", function(self, event, name)
+  if event == "ADDON_LOADED" then
+    if name ~= ADDON then return end
+    BiomeTrinketsDB = type(BiomeTrinketsDB) == "table" and BiomeTrinketsDB or {}
+    db = BiomeTrinketsDB
+    for key, value in pairs(Defaults()) do
+      if type(db[key]) ~= type(value) then db[key] = value end
+    end
+    if not ns.COLORS[db.color] then db.color = "green" end
+    if not ns.STYLE_NAMES[db.style] then db.style = "border" end
+    db.size = math.max(1, math.min(3, math.floor(db.size)))
+    NameAreas()
+    HookTooltips()
+    self:UnregisterEvent("ADDON_LOADED")
+    for _, other in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
+      "ZONE_CHANGED_NEW_AREA", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED" }) do
+      self:RegisterEvent(other)
+    end
+    return
+  end
+  -- PLAYER_REGEN_ENABLED: marks that had to wait for the end of combat, and a
+  -- target whose kind was hidden during it.
+  if event == "PLAYER_LOGIN" and ns.OnLogin then ns.OnLogin() end -- every addon is loaded by now
+  Refresh()
+end)

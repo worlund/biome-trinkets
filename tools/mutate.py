@@ -1,0 +1,113 @@
+"""Proves the test bites: each change below breaks the addon on purpose, and the test must then fail.
+
+    python tools\\mutate.py
+"""
+import sys
+from pathlib import Path
+
+from lupa import lua51
+
+ROOT = Path(__file__).resolve().parent.parent
+ADDON = ROOT / "addon" / "BiomeTrinkets"
+FILES = ("Data.lua", "Areas.lua", "BiomeTrinkets.lua", "Options.lua")
+
+# (what breaks, file, text to change, what it becomes)
+MUTATIONS = [
+    ("mark made on a protected button in combat", "BiomeTrinkets.lua",
+     b"if button.IsProtected and button:IsProtected() and InCombatLockdown and InCombatLockdown() then",
+     b"if false then"),
+    ("hidden values looked at", "BiomeTrinkets.lua",
+     b"if issecretvalue and issecretvalue(value) then return nil end", b""),
+    ("other names for a place ignored", "BiomeTrinkets.lua", b"placeBiomes[Key(alias)] = placeBiomes[Key(place)]", b""),
+    ("'The' not dropped from a place name", "BiomeTrinkets.lua", b':gsub("^the ", "")', b""),
+    ("subzone not read", "BiomeTrinkets.lua", b"add(GetSubZoneText())\n  add(GetMinimapZoneText())", b""),
+    ("instance name not read", "BiomeTrinkets.lua",
+     b"if Plain((IsInInstance())) then add((GetInstanceInfo())) end", b""),
+    ("place items ignored", "BiomeTrinkets.lua", b"if places[key] then return true end", b""),
+    ("an item's bonus elsewhere marked too", "BiomeTrinkets.lua",
+     b"SetMark(button, type(item) == \"table\" and Works(item.id) == true)",
+     b"SetMark(button, type(item) == \"table\" and Works(item.id) ~= nil)"),
+    ("lists not re-marked after the menu redraws them", "BiomeTrinkets.lua",
+     b'after("ShowItemMenu", function() MarkList(menu.itemMenu) end)', b""),
+    ("tooltip of an unlisted item not read", "BiomeTrinkets.lua", b"local read = ScanTooltip(id)", b"local read = false"),
+    ("'area' taken for 'areas'", "BiomeTrinkets.lua", b'if HasWord(text, "areas") then', b'if text:find("area") then'),
+    ("tooltip line ignores its setting", "BiomeTrinkets.lua", b"if not (db and db.tooltip) or", b"if"),
+    ("a friendly target counts as the enemy", "BiomeTrinkets.lua",
+     b' and Plain(UnitCanAttack("player", "target")) then', b" then"),
+    ("the dungeon's kind not used", "BiomeTrinkets.lua",
+     b'for kind in pairs(placeSays) do now[kind], from[kind] = true, "place" end', b""),
+    ("the target's tooltip not tried", "BiomeTrinkets.lua", b"kind = TooltipKind()", b"kind = nil"),
+    ("the target's name read as its kind", "BiomeTrinkets.lua",
+     b'if index > 1 and HasWord(text, "level") then', b"if true then"),
+    ("the kind's number ignored", "BiomeTrinkets.lua", b"ns.KIND_IDS[id] or ", b""),
+    ("any mention of a kind in an item's tooltip counts", "BiomeTrinkets.lua",
+     b"local versus = false", b"local versus = true"),
+    ("a new target not noticed", "BiomeTrinkets.lua", b', "PLAYER_TARGET_CHANGED" }', b" }"),
+    ("an item's bonus against a kind ignored", "BiomeTrinkets.lua", b"if kinds[kind] then return true, kindSource[kind] end", b""),
+    ("a Troll's name not read", "BiomeTrinkets.lua",
+     b'if HasWord(called, word) then now[narrow], from[narrow] = true, "target" end', b""),
+    ("the place not asked about Trolls for a Humanoid", "BiomeTrinkets.lua",
+     b'if not now[narrow] and placeSays[narrow] then now[narrow], from[narrow] = true, "place" end', b""),
+    ("a Beast can be a Troll", "BiomeTrinkets.lua", b'if wide == kind or wide == "any" then', b"if true then"),
+    ("areas not named by their ID", "BiomeTrinkets.lua", b"    NameAreas()\n", b""),
+    ("a biome named without 'areas' missed", "BiomeTrinkets.lua", b"if not has[biome] and text:find(phrase, 1, true) then", b"if false then"),
+    ("a kind in another sentence counts", "BiomeTrinkets.lua", b'gmatch("[^%.]+")', b'gmatch(".+")'),
+    ("a set's bonus given for one piece", "BiomeTrinkets.lua",
+     b"if worn and (wornPieces[worn] or 0) >= worn.need then", b"if worn then"),
+    ("a set's places given for one piece", "BiomeTrinkets.lua",
+     b"if set and (wornPieces[set] or 0) >= set.need then return set end", b"if set then return set end"),
+    ("worn set pieces not counted", "BiomeTrinkets.lua", b"  ReadWorn()\n  ReadPlace()", b"  ReadPlace()"),
+    ("a kind of any type needs a Humanoid", "BiomeTrinkets.lua", b' or wide == "any" then', b" then"),
+    ("an item's kinds read as its biomes", "BiomeTrinkets.lua",
+     b"if field == \"biomes\" then listed = ns.BIOME_ITEMS[id] else listed = ns.KIND_ITEMS[id] end",
+     b"listed = ns.BIOME_ITEMS[id] or ns.KIND_ITEMS[id]"),
+    ("your own mappings not laid over the lists", "BiomeTrinkets.lua", b"set[value] = on and true or nil", b""),
+    ("a mapping equal to the lists kept anyway", "BiomeTrinkets.lua",
+     b"if now == base then own[field][value] = nil else own[field][value] = now end", b"own[field][value] = now"),
+    ("an emptied mapping left behind", "BiomeTrinkets.lua",
+     b"if not next(own.biomes or {}) and not next(own.kinds or {}) then own = nil end", b""),
+    ("enemy bonuses cannot be turned off", "BiomeTrinkets.lua", b"local against = (db and db.creature) and", b"local against = true and"),
+    ("marks already drawn keep the old style", "BiomeTrinkets.lua", b"for _, mark in ipairs(marks) do Style(mark) end", b""),
+    ("damaged saved settings kept", "BiomeTrinkets.lua", b"if type(db[key]) ~= type(value) then db[key] = value end",
+     b"if db[key] == nil then db[key] = value end"),
+    ("the window edits the zone when the subzone is shown", "Options.lua",
+     b"return \"places\", seen[placeIndex].key, seen[placeIndex].name", b"return \"places\", seen[1].key, seen[1].name"),
+    ("an item on the cursor not taken", "Options.lua", b"pickedItem = itemID\n    ClearCursor()", b"ClearCursor()"),
+    ("hidden minimap button comes back when something shows it", "Options.lua",
+     b"if ns.DB().minimap.hide then self:Hide() end", b""),
+    ("the window does not follow the game", "Options.lua", b"function ns.OnRefresh()\n  Update()\nend", b"function ns.OnRefresh()\nend"),
+]
+
+
+def passes(sources: dict) -> bool:
+    for with_menu in (True, False):
+        lua = lua51.LuaRuntime(unpack_returned_tuples=True, encoding=None)
+        load = lua.eval("function(src, name) return assert(loadstring(src, name)) end")
+        try:
+            load((ROOT / "tools" / "test.lua").read_bytes(), b"@test.lua")(*[sources[name] for name in FILES], with_menu)
+        except Exception:
+            return False
+    return True
+
+
+def main() -> int:
+    sources = {name: (ADDON / name).read_bytes().replace(b"\r\n", b"\n") for name in FILES}
+    if not passes(sources):
+        print("FAILED: the unchanged addon does not pass")
+        return 1
+    missed = 0
+    for what, name, old, new in MUTATIONS:
+        if sources[name].count(old) != 1:
+            print(f"  stale   {what}: the text to change is not in {name} exactly once")
+            missed += 1
+        elif passes({**sources, name: sources[name].replace(old, new)}):
+            print(f"  MISSED  {what}")
+            missed += 1
+        else:
+            print(f"  caught  {what}")
+    print(f"all {len(MUTATIONS)} caught" if not missed else f"{missed} of {len(MUTATIONS)} not caught")
+    return 1 if missed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

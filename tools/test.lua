@@ -1,0 +1,733 @@
+-- Offline check of the Biome Trinkets addon under Lua 5.1 with a stand-in for
+-- the game and for Forever Trinket Menu. It proves the lookups and the marking
+-- logic, not that the client or the other addon behave as the stand-ins do.
+-- Run through tools\test.py. WITH_MENU is false for the run without the menu.
+local DATA, AREAS, MAIN, OPTIONS, WITH_MENU = ...
+
+-- Secret values: any use of one but passing it on raises, as in game. type()
+-- still calls them a string and a number, so only issecretvalue tells.
+local function Secret()
+  return setmetatable({}, { __tostring = function() error("secret used") end,
+    __index = function() error("secret indexed") end })
+end
+local SECRET, SECRET_ID = Secret(), Secret()
+function issecretvalue(v) return rawequal(v, SECRET) or rawequal(v, SECRET_ID) end
+local rawtype = type
+function type(v)
+  if rawequal(v, SECRET) then return "string" end
+  if rawequal(v, SECRET_ID) then return "number" end
+  return rawtype(v)
+end
+
+local game = {
+  zone = "Wetlands", subzone = "", instance = nil, combat = false,
+  worn = {},        -- slot -> item ID
+  bags = {},        -- list of item IDs in bag 0
+  tooltips = {},    -- item ID -> list of lines
+  names = {},
+  -- What this client calls some areas: a raid wing the English lists do not know, and two zones in German.
+  areaNames = { [17179] = "Frozen Vault", [11] = "Sumpfland", [15] = "D\195\188stermarschen", [618] = "\208\151\208\184\208\188\208\189\208\184\208\181 \208\154\208\187\209\142\209\135\208\184" },
+}
+
+local function Widget(protected)
+  local w = { scripts = {}, hooks = {}, events = {}, shown = true, level = 1, protected = protected, children = 0 }
+  function w:SetScript(name, fn) self.scripts[name] = fn end
+  function w:HookScript(name, fn) self.hooks[name] = fn end
+  function w:SetText(text) self.text = text end
+  function w:GetText() return self.text end
+  function w:SetTexture(texture) self.texture = texture end
+  function w:SetAlpha(alpha) self.alpha = alpha end
+  function w:SetSize(width, height) self.width, self.height = width, height end
+  function w:GetWidth() return self.width or 0 end
+  function w:GetHeight() return self.height or 0 end
+  function w:GetCenter() return 0, 0 end
+  function w:GetEffectiveScale() return 1 end
+  function w:CreateFontString() return Widget() end
+  function w:AddLine(text) self.lines = self.lines or {}; self.lines[#self.lines + 1] = text end
+  function w:Show() self.shown = true end
+  function w:Hide() self.shown = false end
+  function w:SetShown(on) self.shown = on and true or false end
+  function w:IsShown() return self.shown end
+  function w:IsProtected() return self.protected and true or false end
+  function w:GetFrameLevel() return self.level end
+  function w:SetFrameLevel(level) self.level = level end
+  function w:RegisterEvent(e) self.events[e] = true end
+  function w:UnregisterEvent(e) self.events[e] = nil end
+  function w:CreateTexture() return Widget() end
+  -- Setters do nothing; any other unknown field is nil, as on a real frame.
+  return setmetatable(w, { __index = function(_, key)
+    if type(key) == "string" and (key:find("^Set") or key:find("^Clear") or key:find("^Enable")
+      or key:find("^Register") or key:find("^Start") or key:find("^Stop")) then
+      return function() end
+    end
+    return nil
+  end })
+end
+
+local frames = {}
+function CreateFrame(_, name, parent)
+  if parent and parent.protected and game.combat then error("frame made on a protected button in combat") end
+  local f = Widget()
+  frames[#frames + 1] = f
+  if name then _G[name] = f end
+  if parent then parent.children = parent.children + 1 end
+  return f
+end
+function hooksecurefunc(object, method, fn)
+  local original = object[method]
+  object[method] = function(...)
+    local a, b, c = original(...)
+    fn(...)
+    return a, b, c
+  end
+end
+SlashCmdList = {}
+local printed = {}
+function print(...) printed[#printed + 1] = table.concat({ ... }, " ") end
+
+function GetRealZoneText() return game.zone end
+function GetZoneText() return game.zone end
+function GetSubZoneText() return game.subzone end
+function GetMinimapZoneText() return game.subzone end
+function IsInInstance() return game.instance ~= nil, game.instance and "party" or "none" end
+function GetInstanceInfo() return game.instance or "Eastern Kingdoms", game.instance and "party" or "none" end
+function InCombatLockdown() return game.combat end
+C_Map = { GetAreaInfo = function(areaID) return game.areaNames[areaID] end }
+function GetInventoryItemID(_, slot) return game.worn[slot] end
+C_Container = {
+  GetContainerNumSlots = function(bag) return bag == 0 and #game.bags or 0 end,
+  GetContainerItemID = function(_, slot) return game.bags[slot] end,
+}
+C_Item = { GetItemNameByID = function(id) return game.names[id] end, GetItemIconByID = function(id) return id end }
+UIParent, Minimap, GameTooltip = Widget(), Widget(), Widget()
+Minimap:SetSize(140, 140)
+STANDARD_TEXT_FONT = "Fonts/FRIZQT__.TTF"
+function GetCursorInfo() if game.cursor then return "item", game.cursor end end
+function ClearCursor() game.cursor = nil end
+function GetCursorPosition() return 0, 0 end
+-- game.target: { kind name, kind id, rank, attackable, tooltip lines, name } or nil.
+function UnitExists() return game.target ~= nil end
+function UnitCanAttack() return game.target ~= nil and game.target[4] ~= false end
+function UnitCreatureType() return game.target[1], game.target[2] end
+function UnitClassification() return game.target[3] end
+function UnitName() return game.target and game.target[6] end
+C_TooltipInfo = {
+  GetUnit = function()
+    local lines = game.target and game.target[5]
+    if not lines then return nil end
+    if issecretvalue(lines) then return { lines = lines } end
+    local data = { lines = {} }
+    for i, text in ipairs(lines) do data.lines[i] = { leftText = text } end
+    return data
+  end,
+  GetItemByID = function(id)
+    local lines = game.tooltips[id]
+    if not lines then return nil end
+    local data = { id = id, lines = {} }
+    for i, text in ipairs(lines) do data.lines[i] = { leftText = text } end
+    return data
+  end,
+}
+Enum = { TooltipDataType = { Item = 0 } }
+local tooltipCalls = {}
+TooltipDataProcessor = { AddTooltipPostCall = function(kind, fn) tooltipCalls[#tooltipCalls + 1] = fn end }
+
+-- Forever Trinket Menu, as far as this addon touches it.
+local REED, WIND, HEART, UTHER, HEROISM, BAND, PLAIN = 12930, 11819, 249469, 11302, 19287, 285089, 55555
+local SCANNED, AREA_WORD = 999001, 999002
+local menu
+if WITH_MENU then
+  menu = { slotButtons = { [13] = Widget(true), [14] = Widget(true) }, list = {}, pinnedItems = {} }
+  local function fill(frame, items)
+    for index, id in ipairs(items) do
+      frame.buttons[index] = frame.buttons[index] or Widget()
+      frame.buttons[index].item = { id = id }
+      frame.buttons[index]:Show()
+    end
+    for index = #items + 1, #frame.buttons do frame.buttons[index]:Hide() end
+  end
+  function menu:ShowItemMenu()
+    self.itemMenu = self.itemMenu or { buttons = {} }
+    fill(self.itemMenu, self.list)
+  end
+  function menu:RefreshPinned()
+    self.pinned = self.pinned or { buttons = {} }
+    fill(self.pinned, self.pinnedItems)
+  end
+  ForeverTrinketMenuEventFrame = menu
+end
+
+local ns = {}
+assert(loadstring(DATA, "@Data.lua"))("BiomeTrinkets", ns)
+assert(loadstring(AREAS, "@Areas.lua"))("BiomeTrinkets", ns)
+assert(loadstring(MAIN, "@BiomeTrinkets.lua"))("BiomeTrinkets", ns)
+assert(loadstring(OPTIONS, "@Options.lua"))("BiomeTrinkets", ns)
+
+local events = frames[1]
+-- As the client does: only an event the addon asked for reaches it.
+local function Fire(event, ...)
+  if events.events[event] then events.scripts.OnEvent(events, event, ...) end
+end
+local checks = 0
+local function Check(what, got, want)
+  checks = checks + 1
+  if got ~= want then error(("%s: got %s, want %s"):format(what, tostring(got), tostring(want)), 2) end
+end
+local function Marked(button)
+  local mark = rawget(button, "BiomeTrinketsMark")
+  return mark ~= nil and mark.shown == true
+end
+local function Go(zone, subzone, instance)
+  game.zone, game.subzone, game.instance = zone, subzone or "", instance
+  Fire("ZONE_CHANGED_NEW_AREA")
+end
+
+-- The data holds together.
+for itemID, biomes in pairs(ns.BIOME_ITEMS) do
+  for _, biome in ipairs(biomes) do Check("item " .. itemID .. " names a real biome", ns.BIOME_NAMES[biome] ~= nil, true) end
+end
+for biome in pairs(ns.BIOME_PLACES) do Check(biome .. " has a name", ns.BIOME_NAMES[biome] ~= nil, true) end
+for biome in pairs(ns.BIOME_NAMES) do
+  Check(biome .. " has a place list", type(ns.BIOME_PLACES[biome]), "table")
+  Check(biome .. " has tooltip words", type(ns.BIOME_WORDS[biome]), "table")
+end
+for alias, place in pairs(ns.PLACE_ALIASES) do
+  local known = false
+  for _, list in pairs(ns.BIOME_PLACES) do
+    for _, name in ipairs(list) do if name == place then known = true end end
+  end
+  Check("alias " .. alias .. " points at a listed place", known, true)
+end
+
+-- Login.
+Fire("ADDON_LOADED", "SomethingElse")
+Check("other addon's load is ignored", BiomeTrinketsDB, nil)
+if not WITH_MENU then BiomeTrinketsDB = { style = "nope", color = 7, size = 9, places = "bad", tooltip = true } end
+Fire("ADDON_LOADED", "BiomeTrinkets")
+Check("settings created", BiomeTrinketsDB.tooltip, true)
+Check("a damaged style falls back", BiomeTrinketsDB.style, "border")
+Check("a damaged colour falls back", BiomeTrinketsDB.color, "green")
+Check("a size out of range is brought in", BiomeTrinketsDB.size <= 3, true)
+Check("damaged mappings start empty", type(BiomeTrinketsDB.places), "table")
+Fire("PLAYER_LOGIN")
+Fire("PLAYER_ENTERING_WORLD")
+
+local function Tooltip(itemID)
+  local tip = { lines = {} }
+  function tip:AddLine(text, r, g, b) self.lines[#self.lines + 1] = { text = text, r = r, g = g } end
+  for _, fn in ipairs(tooltipCalls) do fn(tip, { id = itemID }) end
+  return tip.lines
+end
+
+if not WITH_MENU then
+  -- Without Forever Trinket Menu: nothing to mark, nothing raises, tooltips and /biome still work.
+  Go("Wetlands")
+  Check("tooltip line without the menu", Tooltip(REED)[1].text, "Biome bonus active here (Marsh and Swamp)")
+  SlashCmdList.BIOMETRINKETS("")
+  Check("status says the menu is missing", printed[#printed]:find("Forever Trinket Menu is not loaded", 1, true) ~= nil, true)
+  SlashCmdList.BIOMETRINKETS("config")
+  Check("the settings window opens without the menu", BiomeTrinketsOptions.shown, true)
+  BiomeTrinketsOptions.biomes.snowy.scripts.OnClick(BiomeTrinketsOptions.biomes.snowy)
+  Check("and takes a mapping", BiomeTrinketsDB.places.wetlands.biomes.snowy, true)
+  return checks
+end
+
+-- Wetlands is Marsh and Swamp (and Forest and Grassland), not Mountainous.
+menu.list = { REED, WIND, PLAIN }
+menu:ShowItemMenu()
+local list = menu.itemMenu.buttons
+Check("Wetlands: Briarwood Reed marked", Marked(list[1]), true)
+Check("Wetlands: Second Wind not marked", Marked(list[2]), false)
+Check("Wetlands: a plain trinket not marked", Marked(list[3]), false)
+Check("a plain trinket gets no mark frame at all", rawget(list[3], "BiomeTrinketsMark"), nil)
+
+-- Riding into Dun Morogh: the open lists follow without being redrawn by the menu.
+menu.pinnedItems = { REED, WIND, HEART }
+menu:RefreshPinned()
+Go("Dun Morogh")
+local pinned = menu.pinned.buttons
+Check("Dun Morogh: Reed unmarked in the open list", Marked(list[1]), false)
+Check("Dun Morogh: Second Wind marked (Mountainous)", Marked(list[2]), true)
+Check("Dun Morogh: pinned Reed not marked", Marked(pinned[1]), false)
+Check("Dun Morogh: pinned Frozen Heart marked (Snowy)", Marked(pinned[3]), true)
+
+-- A city inside that zone is its own place: Ironforge is not Snowy.
+Go("Ironforge")
+Check("Ironforge: Frozen Heart not marked", Marked(pinned[3]), false)
+Check("Ironforge: Second Wind not marked", Marked(pinned[2]), false)
+
+-- A listed subzone adds its biomes to its zone's.
+menu.list = { HEROISM, WIND, REED }
+Go("Stranglethorn Vale", "Booty Bay")
+menu:ShowItemMenu()
+Check("Booty Bay: Darkmoon Card: Heroism marked (Stronghold or City)", Marked(list[1]), true)
+Check("Booty Bay: Second Wind marked (the zone is Mountainous)", Marked(list[2]), true)
+Go("Stranglethorn Vale", "Nesingwary's Expedition")
+Check("elsewhere in Stranglethorn: Heroism not marked", Marked(list[1]), false)
+
+-- A dungeon, under the name the map uses and under the one the instance has.
+menu.list = { UTHER, REED, WIND }
+Go("The Temple of Atal'Hakkar", "", "Sunken Temple")
+menu:ShowItemMenu()
+Check("Sunken Temple: Uther's Strength marked (Haunted)", Marked(list[1]), true)
+Check("Sunken Temple: Reed marked (Marsh and Swamp)", Marked(list[2]), true)
+Check("Sunken Temple: Second Wind not marked", Marked(list[3]), false)
+Go("Sunken Temple", "", "Sunken Temple")
+Check("known only by its other name: Reed still marked", Marked(list[2]), true)
+Go("Hall of Blackhand", "", "Scholomance")
+Check("a room name nobody lists: the instance's name counts (Scholomance is Haunted)", Marked(list[1]), true)
+Check("Scholomance: Reed not marked", Marked(list[2]), false)
+Go("Deadmines", "", "Deadmines")
+Check("Deadmines without 'The': Reed not marked", Marked(list[2]), false)
+menu.list = { 18469 }
+menu:ShowItemMenu()
+Check("Deadmines without 'The': Priest's Royal Seal marked (Cavernous)", Marked(list[1]), true)
+Check("a shorter list hides the spare buttons' marks", Marked(list[2]), false)
+
+-- An item of named places only.
+menu.list = { BAND, REED }
+Go("Dustwallow Marsh")
+menu:ShowItemMenu()
+Check("Dustwallow: Swamp Roamer's Band marked", Marked(list[1]), true)
+Go("Wetlands")
+Check("Wetlands: the Band is not marked, though it is a swamp", Marked(list[1]), false)
+Check("Wetlands: Reed marked", Marked(list[2]), true)
+
+-- An item the data does not list: read from its own tooltip.
+game.tooltips[SCANNED] = { "Trinket", "Equip: Increases frost damage by 20. This effect is doubled in Snowy areas." }
+game.tooltips[AREA_WORD] = { "Trinket", "Use: Burns every enemy in the area of the desert wind." }
+menu.list = { SCANNED, AREA_WORD, 999003 }
+Go("Winterspring")
+menu:ShowItemMenu()
+Check("tooltip names Snowy areas: marked in Winterspring", Marked(list[1]), true)
+Check("an item with no tooltip yet: not marked", Marked(list[3]), false)
+Go("Tanaris")
+Check("tooltip item unmarked outside its biome", Marked(list[1]), false)
+Check("'the area of the desert wind' is not 'Desert areas': not marked in a desert", Marked(list[2]), false)
+game.tooltips[999003] = { "Trinket", "Equip: Mount speed increased by 7% in Desert areas." }
+menu:ShowItemMenu()
+Check("a tooltip that arrives later is read then", Marked(list[3]), true)
+
+-- The bar shows what you wear; its buttons are protected.
+game.worn[13], game.worn[14] = REED, PLAIN
+Go("Wetlands")
+Check("worn Reed marked on the bar", Marked(menu.slotButtons[13]), true)
+Check("worn plain trinket not marked", Marked(menu.slotButtons[14]), false)
+Check("a bar button has its mark made ahead of need", rawget(menu.slotButtons[14], "BiomeTrinketsMark") ~= nil, true)
+game.worn[14] = WIND
+game.combat = true
+Go("Arathi Highlands")
+Check("in combat a mark made earlier comes on", Marked(menu.slotButtons[14]), true)
+Check("in combat a mark made earlier goes off", Marked(menu.slotButtons[13]), false)
+-- A bar button first met in combat (a /reload during a fight) waits for its end.
+menu.slotButtons[11] = Widget(true)
+game.worn[11] = WIND
+Fire("PLAYER_EQUIPMENT_CHANGED")
+Check("in combat no frame is made on a protected button", rawget(menu.slotButtons[11], "BiomeTrinketsMark"), nil)
+game.combat = false
+Fire("PLAYER_REGEN_ENABLED")
+Check("after combat the waiting mark is drawn", Marked(menu.slotButtons[11]), true)
+game.worn[14] = PLAIN
+Fire("PLAYER_EQUIPMENT_CHANGED")
+Check("taking the trinket off clears the mark", Marked(menu.slotButtons[14]), false)
+menu.slotButtons[11], game.worn[11] = nil, nil
+
+-- What the client hides is treated as missing, not looked at.
+game.zone, game.subzone = SECRET, SECRET
+game.worn[13] = SECRET_ID
+menu.list = { SECRET_ID, REED }
+Fire("ZONE_CHANGED")
+menu:ShowItemMenu()
+Check("hidden zone: nothing marked", Marked(list[2]), false)
+game.worn[13] = REED
+
+-- Tooltip line.
+Go("Wetlands")
+local lines = Tooltip(REED)
+Check("tooltip: active line", lines[1].text, "Biome bonus active here (Marsh and Swamp)")
+Check("tooltip: active line is green", lines[1].g, 1)
+Check("tooltip: elsewhere line", Tooltip(WIND)[1].text, "Biome bonus not active here (Mountainous)")
+Check("tooltip: two biomes named", Tooltip(UTHER)[1].text, "Biome bonus not active here (Haunted, Wasteland)")
+Check("tooltip: a place item names its places", Tooltip(BAND)[1].text,
+  "Biome bonus not active here (Dustwallow Marsh, Swamp of Sorrows)")
+Check("tooltip: nothing on a plain item", #Tooltip(PLAIN), 0)
+Check("tooltip: a hidden item ID adds nothing", #Tooltip(SECRET_ID), 0)
+SlashCmdList.BIOMETRINKETS("tooltip")
+Check("tooltip line off", #Tooltip(REED), 0)
+Check("setting saved", BiomeTrinketsDB.tooltip, false)
+SlashCmdList.BIOMETRINKETS("tooltip")
+Check("tooltip line back on", #Tooltip(REED), 1)
+
+-- /biome
+game.bags = { WIND, PLAIN, REED }
+game.names[REED], game.names[WIND] = "Briarwood Reed", "Second Wind"
+printed = {}
+SlashCmdList.BIOMETRINKETS("")
+Check("status: place", printed[1]:find("you are in Wetlands", 1, true) ~= nil, true)
+Check("status: biomes", printed[2], "  biomes: Forest and Grassland, Marsh and Swamp")
+Check("status: worn Reed active, listed once", printed[3], "  |cff40ff66active|r Briarwood Reed (Marsh and Swamp)")
+Check("status: carried Second Wind not here", printed[4], "  |cff999999not here|r Second Wind (Mountainous)")
+Check("status: nothing else", #printed, 4)
+printed = {}
+SlashCmdList.BIOMETRINKETS("help")
+Check("anything else prints help", #printed, 1)
+
+-- Items that are stronger against one kind of creature.
+local CANNON, CHAMPION, SUMMONER, BEASTBAND = 13382, 999010, 999011, 999012
+game.tooltips[CHAMPION] = { "Trinket", "Equip: +150 Attack Power when fighting Undead and Demons." }
+game.tooltips[SUMMONER] = { "Trinket", "Use: Summons a Fire Elemental to fight for you for 1 min." }
+game.tooltips[BEASTBAND] = { "Finger", "Equip: Increases attack power by 18 against Beasts.",
+  "Equip: Increases movement speed in Forest and Grassland areas." }
+game.names[CANNON] = "Cannonball Runner"
+local function Target(target)
+  game.target = target
+  Fire("PLAYER_TARGET_CHANGED")
+end
+menu.list = { CANNON, CHAMPION, SUMMONER, BEASTBAND, REED }
+Go("Tanaris")
+menu:ShowItemMenu()
+Check("no target, open world: Cannonball Runner not marked", Marked(list[1]), false)
+Target({ "Undead", 6, "normal" })
+Check("Undead targeted: Cannonball Runner marked without a redraw", Marked(list[1]), true)
+Check("Undead targeted: 'fighting Undead and Demons' marked", Marked(list[2]), true)
+Check("Undead targeted: the Beast ring not marked", Marked(list[4]), false)
+Check("tooltip: active on your target", Tooltip(CANNON)[1].text, "Bonus against Undead: active on your target")
+Target({ "Demon", 3, "normal" })
+Check("Demon targeted: Cannonball Runner not marked", Marked(list[1]), false)
+Check("Demon targeted: 'Undead and Demons' marked", Marked(list[2]), true)
+Check("tooltip: not active", Tooltip(CANNON)[1].text, "Bonus against Undead: not active now")
+Target({ "Elemental", 4, "normal" })
+Check("Elemental targeted: an item that summons an Elemental is not one against them", Marked(list[3]), false)
+Target({ "Wildtier", 1, "normal" })
+Check("another language: the kind's number counts (Beast)", Marked(list[4]), true)
+Check("tooltip: two lines for an item with both", #Tooltip(BEASTBAND), 2)
+Check("tooltip: its biome line", Tooltip(BEASTBAND)[1].text, "Biome bonus not active here (Forest and Grassland)")
+Check("tooltip: its creature line", Tooltip(BEASTBAND)[2].text, "Bonus against Beasts: active on your target")
+-- An item listed for its biome whose tooltip also names a kind: both count.
+game.tooltips[287043] = { "Finger", "Equip: +18 Attack Power when fighting Beasts." }
+menu.list[6] = 287043
+menu:ShowItemMenu()
+Check("a listed biome item is still read for a kind (Predaceous Band, Beasts)", Marked(list[6]), true)
+Check("and keeps its listed biome", Tooltip(287043)[1].text, "Biome bonus not active here (Forest and Grassland)")
+menu.list[6] = nil
+menu:ShowItemMenu()
+Target({ "Undead", 6, "normal", false })
+Check("a friendly target does not count", Marked(list[1]), false)
+Target(nil)
+
+-- Trolls: a kind the game has no type for. To the client they are Humanoids.
+local ESSENCE = 10455
+game.tooltips[ESSENCE] = { "Trinket", "Use: Creates a cloud of poison in a 6 yard radius around the caster. Enemies"
+  .. " inside the cloud suffer 144 Nature damage every 2 sec. Deals 2 times as much damage to Trolls. Lasts for 20 sec." }
+menu.list[6] = ESSENCE
+Go("The Hinterlands")
+menu:ShowItemMenu()
+Target({ "Humanoid", 7, "normal", true, nil, "Witherbark Troll" })
+Check("a Humanoid named a Troll: Chained Essence marked", Marked(list[6]), true)
+Check("tooltip: by the target", Tooltip(ESSENCE)[1].text, "Bonus against Trolls: active on your target")
+Target({ "Humanoid", 7, "normal", true, nil, "Defias Thug" })
+Check("any other Humanoid: not marked", Marked(list[6]), false)
+Target({ "Beast", 1, "normal", true, nil, "Trollbane's Hound" })
+Check("a Beast is no Troll whatever its name", Marked(list[6]), false)
+Target(nil)
+Go("Zul'Gurub", "", "Zul'Gurub")
+Check("Zul'Gurub, no target: marked", Marked(list[6]), true)
+Check("tooltip: by the place", Tooltip(ESSENCE)[1].text, "Bonus against Trolls: active (most of this place)")
+Target({ SECRET, SECRET_ID, "elite", true, { SECRET, "Level 60 Humanoid (Elite)" }, SECRET })
+Check("Zul'Gurub, a Humanoid with a hidden name: the place says Troll", Marked(list[6]), true)
+printed = {}
+SlashCmdList.BIOMETRINKETS("")
+Check("status: who said what", printed[3], "  enemies: Humanoids (your target), Trolls (most of this place)")
+Target({ SECRET, SECRET_ID, "elite", true, { SECRET, "Level 60 Beast (Elite)" }, SECRET })
+Check("Zul'Gurub, a Beast: not marked", Marked(list[6]), false)
+Target(nil)
+menu.list[6] = nil
+menu:ShowItemMenu()
+
+-- Inside a dungeon the client hides the target's kind (seen in Scholomance): the dungeon decides.
+Go("Scholomance", "", "Scholomance")
+Check("Scholomance, no target: Cannonball Runner marked", Marked(list[1]), true)
+Check("tooltip: by the place", Tooltip(CANNON)[1].text, "Bonus against Undead: active (most of this place)")
+Target({ SECRET, SECRET_ID, "elite" })
+Check("Scholomance, hidden target: still marked", Marked(list[1]), true)
+Check("Scholomance, hidden target: the Beast ring not marked", Marked(list[4]), false)
+Target({ SECRET, SECRET_ID, "elite", true, { "Risen Guard", "Level 58 Undead (Elite)" } })
+Check("hidden kind, readable tooltip: by the target", Tooltip(CANNON)[1].text, "Bonus against Undead: active on your target")
+Target({ SECRET, SECRET_ID, "elite", true, { "Undead Summoner", "Level 58 Humanoid (Elite)" } })
+Check("tooltip says Humanoid: not marked though the place is Undead and the name says so", Marked(list[1]), false)
+Target({ SECRET, SECRET_ID, "elite", true, SECRET })
+Check("tooltip hidden too: back to the place", Marked(list[1]), true)
+printed = {}
+SlashCmdList.BIOMETRINKETS("")
+Check("status: enemies by the place", printed[3], "  enemies: Undead (most of this place)")
+game.bags = { CANNON }
+printed = {}
+SlashCmdList.BIOMETRINKETS("")
+Check("status: Cannonball Runner active", printed[5], "  |cff40ff66active|r Cannonball Runner (against Undead)")
+
+-- A dungeon with no known kind and a hidden target: nothing is claimed.
+Go("Uldaman", "", "Uldaman")
+Check("unknown dungeon, hidden target: not marked", Marked(list[1]), false)
+Check("tooltip says why", Tooltip(CANNON)[1].text, "Bonus against Undead: the game hides what your target is here")
+Target(nil)
+game.bags = { WIND, PLAIN, REED }
+Go("Wetlands")
+
+-- /biome target: says what the client tells, and says "hidden" without looking at what it hides.
+printed = {}
+SlashCmdList.BIOMETRINKETS("target")
+Check("no target", printed[1]:find("no target", 1, true) ~= nil, true)
+game.target = { "Undead", 6, "elite", true, { "Risen Guard", "Level 58 Undead (Elite)" } }
+printed = {}
+SlashCmdList.BIOMETRINKETS("target")
+Check("target readable", printed[1]:find("target kind: Undead (id 6), rank: elite, out of combat", 1, true) ~= nil, true)
+Check("its tooltip's kind", printed[2], "  kind from its tooltip: Undead")
+Check("its tooltip's lines", printed[4], "  tooltip line 2: Level 58 Undead (Elite)")
+game.target = { SECRET, SECRET_ID, "elite", true, SECRET }
+game.combat = true
+printed = {}
+SlashCmdList.BIOMETRINKETS("target")
+Check("target hidden", printed[1]:find("target kind: |cffff6060hidden|r (id |cffff6060hidden|r), rank: elite, in combat", 1, true) ~= nil, true)
+Check("tooltip not readable", printed[2], "  kind from its tooltip: |cffff6060not readable|r")
+Check("tooltip lines hidden", printed[3], "  tooltip lines: |cffff6060hidden|r")
+game.combat = false
+game.target = nil
+
+-- What the game's own tables added (2026-12-05) -------------------------------
+-- Volcanic has places after all.
+local MOLTEN = 249470
+menu.list = { MOLTEN, REED, HEART, 999020, 999021, 999022, 999023, 999024 }
+Go("Molten Core", "", "Molten Core")
+menu:ShowItemMenu()
+Check("Molten Core is Volcanic: Molten Heart of the Mountain marked", Marked(list[1]), true)
+Go("Searing Gorge")
+Check("Searing Gorge is Volcanic", Marked(list[1]), true)
+Go("Wetlands")
+Check("Wetlands is not", Marked(list[1]), false)
+
+-- An area the English lists have no name for, named by this client from its ID.
+Go("Hyjal Summit", "Frozen Vault", "Hyjal Summit")
+Check("a raid wing known only by ID: Snowy", Marked(list[3]), true)
+Check("and not Marsh and Swamp", Marked(list[2]), false)
+Go("Hyjal Summit", "Some Other Wing", "Hyjal Summit")
+Check("its other wings are not", Marked(list[3]), false)
+-- A client in another language: the zone's name comes from the same ID.
+Go("Sumpfland")
+Check("Wetlands under its German name: Reed marked", Marked(list[2]), true)
+menu.list[2] = BAND
+Go("D\195\188stermarschen")
+menu:ShowItemMenu()
+Check("a place item under the zone's German name (Dustwallow Marsh)", Marked(list[2]), true)
+menu.list[2] = REED
+Go("\208\151\208\184\208\188\208\189\208\184\208\181 \208\154\208\187\209\142\209\135\208\184")
+menu:ShowItemMenu()
+Check("a zone whose name has no English letter at all (Winterspring in Russian)", Marked(list[3]), true)
+
+-- Ways a tooltip names a biome without "areas", and a kind without "to <kind>".
+game.tooltips[999020] = { "Trinket", "Equip: Increases maximum health by 50. This effect is doubled in Strongholds and Cities." }
+game.tooltips[999021] = { "Shield", "Equip: Deals 12 Nature damage every time you block. Damage is doubled in swamps." }
+game.tooltips[999022] = { "Two-Hand", "Use: Ignite the target, dealing 40 damage. Deals 3 times as much damage to Fire Elementals and Earth Elementals." }
+game.tooltips[999023] = { "Trinket", "Use: Deals 50 Fire damage to all enemies in front of you. Summons an Elemental to guard you." }
+game.tooltips[999024] = { "Trinket", "Use: Flick the lighter, dealing 30 Fire damage. Deals 2 times as much damage to Plants." }
+Go("Stormwind City")
+menu:ShowItemMenu()
+Check("'Strongholds and Cities': marked in Stormwind", Marked(list[4]), true)
+Check("'in swamps': not in Stormwind", Marked(list[5]), false)
+Go("Wetlands")
+Check("'in swamps': marked in Wetlands", Marked(list[5]), true)
+Check("'Strongholds and Cities': not in Wetlands", Marked(list[4]), false)
+Go("Tanaris")
+Target({ "Elemental", 4, "normal", true, nil, "Dust Devil" })
+Check("'damage to Fire Elementals and Earth Elementals': marked on an Elemental", Marked(list[6]), true)
+Check("damage in one sentence and an Elemental in the next: not marked", Marked(list[7]), false)
+Check("a Plant is no creature type: an Elemental is not one by itself", Marked(list[8]), false)
+Target({ "Elemental", 4, "normal", true, nil, "Thorny Plant" })
+Check("an enemy of any type named a Plant is one", Marked(list[8]), true)
+Target({ "Not specified", 10, "normal", true, nil, "Corrupted Plant" })
+Check("even of a type no item cares about", Marked(list[8]), true)
+Target(nil)
+
+-- Armour sets: the bonus is the pieces' once enough of them are worn.
+local ROT = { 286978, 286980, 271207, 271214 }   -- Rotmender's Raiment: 4 pieces for Haunted and Wasteland
+menu.list = { ROT[1], 285331, 10329 }
+Go("Stratholme", "", "Stratholme")
+game.worn[1], game.worn[3], game.worn[5] = ROT[1], ROT[2], ROT[3]
+Fire("PLAYER_EQUIPMENT_CHANGED")
+menu:ShowItemMenu()
+Check("three pieces of a four-piece bonus: not marked", Marked(list[1]), false)
+Check("its tooltip says what is missing", Tooltip(ROT[1])[1].text, "Rotmender's Raiment: its bonus needs 4 pieces worn")
+game.worn[7] = ROT[4]
+Fire("PLAYER_EQUIPMENT_CHANGED")
+Check("four pieces in Stratholme: marked", Marked(list[1]), true)
+Check("and the tooltip says why", Tooltip(ROT[1])[1].text, "Biome bonus active here (Haunted, Wasteland)")
+Go("Wetlands")
+Check("four pieces in Wetlands: not marked", Marked(list[1]), false)
+-- A set of named places (Blessing of Kalimdor: 2 pieces, The Barrens and Stonetalon Mountains).
+game.worn[8], game.worn[9] = 285331, 285330
+Go("The Barrens")
+Check("a set of named places, enough worn, in one of them", Marked(list[2]), true)
+Check("its tooltip names them", Tooltip(285331)[1].text, "Biome bonus active here (The Barrens, Stonetalon Mountains)")
+game.worn[9] = nil
+Fire("PLAYER_EQUIPMENT_CHANGED")
+Check("one piece is not enough", Marked(list[2]), false)
+-- A set against a kind (Chain of the Scarlet Crusade: 3 pieces against Undead).
+game.worn[8], game.worn[9], game.worn[10] = 10329, 10332, 10328
+Fire("PLAYER_EQUIPMENT_CHANGED")
+Target({ "Undead", 6, "normal" })
+Check("a set against Undead, enough worn, Undead targeted", Marked(list[3]), true)
+Target({ "Beast", 1, "normal" })
+Check("not against a Beast", Marked(list[3]), false)
+Target(nil)
+for slot = 1, 10 do game.worn[slot] = nil end
+Fire("PLAYER_EQUIPMENT_CHANGED")
+
+-- The settings window ---------------------------------------------------------
+local function Click(widget, ...) widget.scripts.OnClick(widget, ...) end
+local db = BiomeTrinketsDB
+menu.list = { CANNON, REED, HEART, PLAIN }
+Go("Wetlands")
+menu:ShowItemMenu()
+local reedMark = rawget(list[2], "BiomeTrinketsMark")
+Check("default style: the border's edges show", reedMark.edges[1].shown, true)
+Check("default style: no glow", reedMark.glow.shown, false)
+SlashCmdList.BIOMETRINKETS("config")
+local panel = BiomeTrinketsOptions
+Check("/biome config opens the window", panel.shown, true)
+Check("the chip of the style in use is lit", panel.styles.border.on, true)
+Click(panel.styles.glow)
+Check("style saved", db.style, "glow")
+Check("marks already drawn change style: glow on", reedMark.glow.shown, true)
+Check("marks already drawn change style: edges off", reedMark.edges[1].shown, false)
+Check("the lit chip moves", panel.styles.glow.on and not panel.styles.border.on, true)
+Click(panel.styles.corner)
+Check("corner style", reedMark.dot.shown and not reedMark.glow.shown, true)
+Click(panel.sizes[3])
+Check("size saved", db.size, 3)
+Click(panel.colors.gold)
+Check("colour saved", db.color, "gold")
+Check("the chosen colour is ringed", panel.colors.gold.ring.shown and not panel.colors.green.ring.shown, true)
+Click(panel.tooltip)
+Check("tooltip line off from the window", #Tooltip(REED), 0)
+Click(panel.tooltip)
+Check("and on again", #Tooltip(REED), 1)
+
+-- Your own mapping for a place: a dungeon the lists have no creature kind for.
+Go("Uldaman", "", "Uldaman")
+Check("Uldaman: Cannonball Runner not marked", Marked(list[1]), false)
+Check("the window names the place", panel.name.text, "Uldaman")
+Check("its built-in biomes are lit", panel.biomes.desert.on and panel.biomes.cavern.on and not panel.biomes.snowy.on, true)
+Click(panel.kinds.undead)
+Check("mapping saved under the place", db.places.uldaman.kinds.undead, true)
+Check("its name is kept with it", db.places.uldaman.name, "Uldaman")
+Check("Uldaman said to be Undead: Cannonball Runner marked", Marked(list[1]), true)
+Check("the chip is lit and starred", panel.kinds.undead.on and panel.kinds.undead.text.text == "Undead *", true)
+Check("the reset chip appears", panel.reset.shown, true)
+Click(panel.kinds.undead)
+Check("clicking it back leaves nothing saved", db.places.uldaman, nil)
+Check("and the mark goes", Marked(list[1]), false)
+Check("the reset chip goes", panel.reset.shown, false)
+
+-- Taking a built-in biome away, and resetting.
+Go("Wetlands")
+Check("Wetlands: Reed marked", Marked(list[2]), true)
+Click(panel.biomes.marsh)
+Check("Marsh and Swamp taken off Wetlands: saved as off", db.places.wetlands.biomes.marsh, false)
+Check("Reed no longer marked", Marked(list[2]), false)
+Check("chip dark and starred", not panel.biomes.marsh.on and panel.biomes.marsh.text.text == "Marsh and Swamp *", true)
+Click(panel.reset)
+Check("reset: nothing saved", db.places.wetlands, nil)
+Check("reset: Reed marked again", Marked(list[2]), true)
+
+-- A place no list knows.
+Go("Barrow Deeps", "", "Barrow Deeps")
+Check("unknown raid: no biome lit", panel.biomes.snowy.on, false)
+Click(panel.biomes.snowy)
+Check("said to be Snowy: Frozen Heart marked", Marked(list[3]), true)
+Go("Wetlands")
+Check("the mapping is that place's only", Marked(list[3]), false)
+
+-- A zone and its subzone are mapped apart: clicking the name moves to the next.
+Go("Stranglethorn Vale", "Booty Bay")
+Check("zone first", panel.name.text:find("Stranglethorn Vale", 1, true) ~= nil, true)
+Click(panel.subjectRow)
+Check("then the subzone", panel.name.text:find("Booty Bay", 1, true) ~= nil, true)
+Click(panel.biomes.marsh)
+Check("saved under the subzone", db.places.bootybay.biomes.marsh, true)
+Check("active in the subzone", Marked(list[2]), true)
+Go("Stranglethorn Vale", "Nesingwary's Expedition")
+Check("not active in the rest of the zone", Marked(list[2]), false)
+
+-- Your own mapping for an item: dropped on the window, or one of your trinkets.
+Go("Wetlands")
+Click(panel.tabs.items)
+Check("no item picked: chips dark", panel.biomes.marsh.on, false)
+Click(panel.biomes.marsh)
+Check("no item picked: a click saves nothing", next(db.items), nil)
+game.cursor = PLAIN
+game.names[PLAIN] = "Plain Trinket"
+Click(panel.slot)
+Check("item taken from the cursor", game.cursor, nil)
+Check("the window names it", panel.name.text, "Plain Trinket")
+Click(panel.biomes.marsh)
+Check("item mapping saved", db.items[PLAIN].biomes.marsh, true)
+Check("a plain trinket said to be Marsh and Swamp: marked in Wetlands", Marked(list[4]), true)
+Check("its tooltip says so", Tooltip(PLAIN)[1].text, "Biome bonus active here (Marsh and Swamp)")
+game.worn[13] = REED
+Click(panel.tabs.items)
+Click(panel.pick13)
+Check("a worn trinket picked by its icon", panel.name.text, "Briarwood Reed")
+Check("its built-in biome is lit", panel.biomes.marsh.on, true)
+Click(panel.kinds.beast)
+Check("a kind added to a listed item", db.items[REED].kinds.beast, true)
+Target({ "Beast", 1, "normal" })
+Go("Tanaris")
+Check("Reed marked for the Beast targeted, outside any swamp", Marked(list[2]), true)
+Target(nil)
+game.cursor = HEART
+panel.scripts.OnReceiveDrag(panel)
+Check("an item dropped anywhere on the window is picked", panel.name.text ~= "Briarwood Reed" and game.cursor == nil, true)
+
+-- Enemy bonuses can be turned off as a whole.
+Click(panel.tabs.places)
+Go("Scholomance", "", "Scholomance")
+Check("Scholomance: Cannonball Runner marked", Marked(list[1]), true)
+Click(panel.creature)
+Check("enemy bonuses off: not marked", Marked(list[1]), false)
+Check("enemy bonuses off: no tooltip line", #Tooltip(CANNON), 0)
+Click(panel.creature)
+Check("enemy bonuses on again", Marked(list[1]), true)
+
+-- /biome reset drops every mapping.
+printed = {}
+SlashCmdList.BIOMETRINKETS("")
+Check("status counts your mappings", printed[#printed], "  4 of your own mappings in use")
+SlashCmdList.BIOMETRINKETS("reset")
+Check("reset: places", next(db.places), nil)
+Check("reset: items", next(db.items), nil)
+Check("the window follows", panel.note.text, "Built-in lists in use")
+
+-- The minimap button (our own: no LibDBIcon here).
+local mini = LibDBIcon10_BiomeTrinkets
+Check("minimap button made at login", mini ~= nil and mini.shown, true)
+Click(mini, "LeftButton")
+Check("a click closes the open window", panel.shown, false)
+Click(mini, "LeftButton")
+Check("and opens it again", panel.shown, true)
+GameTooltip.lines = nil
+mini.scripts.OnEnter(mini)
+Check("its tooltip names the place", GameTooltip.lines[2], "Scholomance")
+Check("and the biomes", GameTooltip.lines[3], "Biomes: Haunted, Stronghold or City")
+Check("and the enemies", GameTooltip.lines[4], "Enemies: Undead (most of this place)")
+printed = {}
+Click(mini, "RightButton")
+Check("right-click lists in chat", printed[1]:find("you are in Scholomance", 1, true) ~= nil, true)
+Click(panel.minimap)
+Check("hidden from the window", mini.shown, false)
+Check("saved", db.minimap.hide, true)
+mini:Show()
+mini.hooks.OnShow(mini)
+Check("shown by something else: hidden again", mini.shown, false)
+SlashCmdList.BIOMETRINKETS("minimap")
+Check("/biome minimap shows it", mini.shown, true)
+
+return checks
