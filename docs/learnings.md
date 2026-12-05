@@ -60,17 +60,20 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 
 | Seen (2026-12-05) | Not yet seen |
 |---|---|
-| Addon loads; `/biome` reads zone and subzone (Western Plaguelands) | The mark on a trinket menu button |
-| Instance name read (Scholomance: Haunted, Stronghold or City) | A bonus shown as active |
+| Addon loads; `/biome` reads zone and subzone (Western Plaguelands) | Brackets, pulse, size 4, the black backing |
+| Instance name read (Scholomance: Haunted, Stronghold or City) | A creature bonus shown as active |
+| The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | |
 | Target's kind hidden in Scholomance, rank readable | Whether the target's tooltip is readable in a dungeon |
 | Settings window draws; own-mapping chips shown | Target's kind outdoors |
-| Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Minimap button; area names from IDs; sets; all of 1.3.0 |
+| Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Minimap button; area names from IDs; sets |
 
 ## Pitfalls
 
 | Trap | Rule |
 |---|---|
 | Lists from guide sites | Use the game tables and `audit_db.py` |
+| A mark in one flat colour | It vanishes on an icon of that colour (pink border, pink icon: seen in game). Every style sits on a black backing |
+| Dotted or dashed borders for emphasis | Read as "selected" and turn to noise at icon size. Use the backing, brackets or the pulse |
 | "Troll" treated as a creature type | Kinds without a type go in `KIND_WITHIN`: name or place decides |
 | A set piece marked when one piece is worn | A set counts only at `need` pieces (`wornPieces`) |
 | A kind word anywhere in a tooltip counts | Only in a sentence that says against / fighting / damage to / as much |
