@@ -59,6 +59,17 @@ return {
 """
 
 
+def load_addon(game, lua, files=("Data.lua", "Areas.lua", "BiomeTrinkets.lua")):
+    """The addon itself, running against the tables: an item's tooltip is its spells' text, an area's name the table's."""
+    sources = lua.table_from([lua.table_from([name, (ADDON / name).read_text(encoding="utf-8")]) for name in files])
+    bridge = lua.table_from({
+        "sources": sources,
+        "area": lambda area_id: game.areas.get(area_id),
+        "lines": lambda item_id: lua.table_from(game.tooltip_lines(item_id)) if item_id in game.item_spells else None,
+    })
+    return lua.eval("function(src, game) return assert(loadstring(src, '@harness'))(game) end")(HARNESS, bridge)
+
+
 def key(name):
     return re.sub(r"[\s!-/:-@\[-`{-~]", "", re.sub(r"^the ", "", name.lower()))
 
@@ -67,14 +78,7 @@ def main() -> int:
     game = GameData(sys.argv[1])
     verbose = "-v" in sys.argv
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
-    sources = lua.table_from([lua.table_from([name, (ADDON / name).read_text(encoding="utf-8")])
-                              for name in ("Data.lua", "Areas.lua", "BiomeTrinkets.lua")])
-    bridge = lua.table_from({
-        "sources": sources,
-        "area": lambda area_id: game.areas.get(area_id),
-        "lines": lambda item_id: lua.table_from(game.tooltip_lines(item_id)) if item_id in game.item_spells else None,
-    })
-    addon = lua.execute(HARNESS, bridge) if False else lua.eval("function(src, game) return assert(loadstring(src, '@harness'))(game) end")(HARNESS, bridge)
+    addon = load_addon(game, lua)
     problems = 0
     print(f"game tables: build {game.build}")
 

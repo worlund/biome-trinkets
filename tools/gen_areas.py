@@ -1,4 +1,4 @@
-"""Writes addon/BiomeTrinkets/Areas.lua: the game's own area lists, by area ID.
+"""Writes addon/BiomeTrinkets/Areas.lua: the game's own area lists by area ID, and its creature-kind items.
 
     python tools\\gen_areas.py <folder with the tables>
 
@@ -10,10 +10,15 @@ from pathlib import Path
 
 from lupa import lua51
 
+from audit_db import load_addon
 from gamedata import BIOME_GROUPS, GameData
 
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "addon" / "BiomeTrinkets"
+
+
+def lua_string(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def main() -> int:
@@ -45,10 +50,55 @@ def main() -> int:
             out.append(f"  [{item_id}] = {{ {', '.join(map(str, ids))} }},")
         else:
             missing.append(item_id)
+    out += ["}", ""]
+
+    # Items whose own text says they are stronger against a kind of creature, as the addon's tooltip rule reads
+    # it. Listed so that the addon does not depend on the client having an item's text loaded when it looks.
+    addon = load_addon(game, lua, files=("Data.lua", "BiomeTrinkets.lua"))  # without the list this writes
+    listed = {int(item_id) for item_id in ns.KIND_ITEMS}
+    out += ["-- Items the tables show to be stronger against a kind of creature: item ID -> kinds. Read from each",
+            "-- item's text with the addon's own rule (ScanTooltip), so it holds whatever that rule would find in game.",
+            "ns.KNOWN_KIND_ITEMS = {"]
+    kind_items = 0
+    for item_id in sorted(game.item_spells):
+        if not game.equippable(item_id) or 200000 <= item_id < 249000 or item_id in listed:
+            continue  # 2xxxxx: another game mode's items. Listed by hand: Data.lua has the say.
+        kinds = [k for k in addon.item(item_id)[1].split(",") if k]
+        if kinds:
+            kind_items += 1
+            quoted = ", ".join(f'"{k}"' for k in kinds)
+            out.append(f"  [{item_id}] = {{ {quoted} }},")
+    out += ["}", ""]
+
+    # Every boss of every dungeon and raid, from the encounter table. The map number is what GetInstanceInfo
+    # returns; the numbers after a boss's name are its encounter IDs (ENCOUNTER_START). A boss the table has
+    # more than once (another game mode's version of the dungeon) is one entry with every ID.
+    maps = {int(r["ID"]): r for r in game.rows("Map")}
+    by_map = {}
+    for r in game.rows("DungeonEncounter"):
+        by_map.setdefault(int(r["MapID"]), []).append(r)
+    out += ["-- The bosses of each dungeon and raid, in the game's order: map number -> name, { boss name, encounter IDs }.",
+            "ns.INSTANCES = {"]
+    boss_count = 0
+    for map_id in sorted(by_map):
+        row = maps.get(map_id)
+        if not row or row["InstanceType"] not in ("1", "2") or "Test" in row["MapName_lang"] + row["Directory"]:
+            continue  # not a dungeon or raid, or a test map
+        bosses = {}
+        for r in sorted(by_map[map_id], key=lambda r: (int(r["OrderIndex"]), int(r["ID"]))):
+            if "Test" not in r["Name_lang"]:
+                bosses.setdefault(r["Name_lang"], []).append(int(r["ID"]))
+        if not bosses:
+            continue
+        out.append(f'  [{map_id}] = {{ name = {lua_string(row["MapName_lang"])}, bosses = {{')
+        for name, ids in bosses.items():
+            out.append(f'    {{ {lua_string(name)}, {", ".join(map(str, sorted(ids)))} }},')
+            boss_count += 1
+        out.append("  } },")
     out += ["}", "", "return ns", ""]
     (ADDON / "Areas.lua").write_text("\n".join(out), encoding="utf-8", newline="\n")
     print(f"Areas.lua written: {sum(len(set(game.groups[g])) for g in BIOME_GROUPS)} biome areas, "
-          f"{len(place_items) - len(missing)} place items")
+          f"{len(place_items) - len(missing)} place items, {kind_items} creature-kind items, {boss_count} bosses")
     if missing:
         print("place items whose spells need no area group in the tables (names in Data.lua only):", missing)
     return 0

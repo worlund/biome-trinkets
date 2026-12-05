@@ -2,14 +2,18 @@
 --
 -- One flat panel. Everything on it is a chip you click: lit means on.
 --   Highlight: the mark's style, size, pulse and colour, and what is shown at all.
---   Mappings: your own corrections, for the place you are in or for an item
---     you drop on the panel. A chip with a * differs from the built-in lists.
+--   Mappings: your own corrections, for the place you are in, for an item
+--     you drop on the panel, or for a boss of the dungeon you are in. A chip
+--     with a * differs from the built-in lists.
+--   Bosses: the game hides what a dungeon's enemies are, so click the boss
+--     you are about to fight (a ? marks one whose kind nobody has set yet).
 local ADDON, ns = ...
 
-local WIDTH, PAD, ROW = 340, 14, 22
+local WIDTH, PAD, ROW = 380, 14, 22
 local LABEL = 56                      -- width of the row labels on the left
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 local ICON = 134413                   -- Briarwood Reed's icon
+local PREVIEW_ICONS = { 134413, 133712, 135229 } -- a pink, a grey and a green icon to judge the mark on
 local BIOME_ORDER = { "forest", "marsh", "wasteland", "desert", "snowy", "mountain", "haunted", "cavern", "city",
   "volcanic" }
 -- The game's creature types first, then the kinds it has no type for, by name.
@@ -22,7 +26,7 @@ do
 end
 
 local panel
-local tab = "places"   -- "places": the place you are in. "items": an item you picked.
+local tab = "places"   -- "places": the place you are in. "items": an item you picked. "bosses": this dungeon's.
 local placeIndex = 1   -- which of the names of where you are (dungeon or zone first, then subzone)
 local pickedItem       -- item ID
 
@@ -67,6 +71,11 @@ end
 -------------------------------------------------------------------------------
 -- The place or item the chips edit: subject, id, name. Nothing when no item is picked.
 local function Subject()
+  if tab == "bosses" then -- the boss in effect: targeted, being fought, or picked here
+    local key = ns.Boss()
+    if not key then return nil end
+    return "bosses", key, ns.BossName(key)
+  end
   if tab == "items" then
     if not pickedItem then return nil end
     return "items", pickedItem, ns.ItemName(pickedItem)
@@ -89,6 +98,27 @@ end
 -------------------------------------------------------------------------------
 -- The window
 -------------------------------------------------------------------------------
+-- The bosses of the dungeon you are in, two to a row, where the biome chips are on the other tabs. Returns
+-- the height they take. A click says "this one is next"; the one in effect is lit.
+local function ShowBosses(bosses, current)
+  local width = (WIDTH - 2 * PAD - 4) / 2
+  for index, entry in ipairs(bosses) do
+    local chip = panel.bossChips[index]
+    if not chip then
+      chip = Chip(panel, "", width, function(self) ns.PickBoss(self.bossKey) end)
+      chip:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + ((index - 1) % 2) * (width + 4),
+        panel.upperTop - 16 - math.floor((index - 1) / 2) * ROW)
+      panel.bossChips[index] = chip
+    end
+    chip.bossKey = entry.key
+    chip.label = entry.name .. (next(ns.Effective("bosses", entry.key, "kinds")) and "" or " ?")
+    chip:SetState(entry.key == current, ns.HasOwn("bosses", entry.key))
+    chip:Show()
+  end
+  for index = #bosses + 1, #panel.bossChips do panel.bossChips[index]:Hide() end
+  return 16 + math.ceil(#bosses / 2) * ROW + 8
+end
+
 local function Update()
   if not panel or not panel:IsShown() then return end
   local db, color = ns.DB(), ns.Accent()
@@ -102,9 +132,11 @@ local function Update()
   panel.minimap:SetState(not db.minimap.hide)
   panel.tabs.places:SetState(tab == "places")
   panel.tabs.items:SetState(tab == "items")
+  panel.tabs.bosses:SetState(tab == "bosses")
 
   local subject, id, name = Subject()
-  local isItem = tab == "items"
+  local isItem, isBoss = tab == "items", tab == "bosses"
+  local upper = panel.biomeHeight -- how tall the part between the name and the kinds is
   panel.slot:SetShown(isItem)
   panel.pick13:SetShown(isItem)
   panel.pick14:SetShown(isItem)
@@ -119,18 +151,31 @@ local function Update()
     end
     panel.name:SetText(name or "Drop an item on the square,\nor click one of your trinkets")
     panel.kindsLabel:SetText("STRONGER AGAINST")
+  elseif isBoss then
+    local instance, bosses = ns.Instance()
+    local key, how = ns.Boss()
+    local why = { target = "your target", fight = "this fight", picked = "picked: until it dies or you leave" }
+    panel.name:SetText(not instance and "No boss list for this place"
+      or key and (name .. "  |cff808080(" .. why[how] .. ")|r") or "Click the boss you are about to fight")
+    panel.kindsLabel:SetText("THIS BOSS IS")
+    panel.biomesLabel:SetText(instance and ("BOSSES OF " .. instance:upper()) or "BOSSES")
+    upper = ShowBosses(bosses or {}, key)
   else
     local more = #ns.Seen() > 1 and "  |cff808080(click: zone / subzone)|r" or ""
     panel.name:SetText(name and (name .. more) or "No place name here")
     panel.kindsLabel:SetText("ENEMIES HERE ARE MOSTLY")
   end
-  panel.biomesLabel:SetText(isItem and "STRONGER IN" or "BIOMES OF THIS PLACE")
+  if not isBoss then
+    ShowBosses({}, nil)
+    panel.biomesLabel:SetText(isItem and "STRONGER IN" or "BIOMES OF THIS PLACE")
+  end
 
   local biomes = subject and ns.Effective(subject, id, "biomes") or {}
   local kinds = subject and ns.Effective(subject, id, "kinds") or {}
   for biome, chip in pairs(panel.biomes) do
     chip:SetState(biomes[biome], subject and ns.Changed(subject, id, "biomes", biome))
     chip:SetAlpha(subject and 1 or 0.4)
+    chip:SetShown(not isBoss) -- a boss has no biome: its dungeon's bosses are listed there instead
   end
   for kind, chip in pairs(panel.kinds) do
     chip:SetState(kinds[kind], subject and ns.Changed(subject, id, "kinds", kind))
@@ -141,6 +186,10 @@ local function Update()
   panel.reset:SetState(false)
   local count = ns.CountOwn()
   panel.note:SetText(own and "* changed by you" or (count > 0 and (count .. " of your own mappings in use") or "Built-in lists in use"))
+  -- The kinds and what is under them hang below whatever the part above them takes.
+  panel.lower:ClearAllPoints()
+  panel.lower:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, panel.upperTop - upper)
+  panel:SetHeight(upper - panel.upperTop + panel.lowerHeight + PAD)
 end
 
 local function Build()
@@ -179,9 +228,11 @@ local function Build()
   close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD + 4, y + 3)
   y = y - 26
 
+  -- Things are hung on `parent`, `base` below the panel's top: the panel itself, until the part that moves.
+  local parent, base = panel, 0
   local function heading(text)
-    local label = Text(panel, 9, 0.5, 0.5, 0.5)
-    label:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y)
+    local label = Text(parent, 9, 0.5, 0.5, 0.5)
+    label:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y - base)
     label:SetText(text)
     y = y - 16
     return label
@@ -207,8 +258,8 @@ local function Build()
   rowLabel("Style")
   panel.styles = {}
   for index, style in ipairs(ns.STYLE_ORDER) do
-    panel.styles[style] = Chip(panel, ns.STYLE_NAMES[style], 58, setting("style", style))
-    place(panel.styles[style], index - 1, 58, LABEL)
+    panel.styles[style] = Chip(panel, ns.STYLE_NAMES[style], 54, setting("style", style))
+    place(panel.styles[style], index - 1, 54, LABEL)
   end
   y = y - ROW
   rowLabel("Size")
@@ -242,6 +293,21 @@ local function Build()
     panel.colors[name] = swatch
   end
   y = y - ROW
+  -- The mark as it is drawn on an item, on three icons of different colours: what you pick above shows here.
+  rowLabel("Preview")
+  panel.previews = {}
+  for index, icon in ipairs(PREVIEW_ICONS) do
+    local sample = CreateFrame("Frame", nil, panel)
+    sample:SetSize(36, 36)
+    sample:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + LABEL + (index - 1) * 48 + 6, y - 4)
+    local picture = sample:CreateTexture(nil, "ARTWORK")
+    picture:SetAllPoints(sample)
+    picture:SetTexture(icon)
+    picture:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    ns.Preview(sample)
+    panel.previews[index] = sample
+  end
+  y = y - 36 - 12
   rowLabel("Show")
   local function toggle(read, write)
     return function()
@@ -270,8 +336,10 @@ local function Build()
   panel.tabs = {}
   panel.tabs.places = Chip(panel, "This place", 80, function() tab = "places" Update() end)
   panel.tabs.items = Chip(panel, "An item", 80, function() tab = "items" Update() end)
+  panel.tabs.bosses = Chip(panel, "Bosses", 80, function() tab = "bosses" Update() end)
   place(panel.tabs.places, 0, 80)
   place(panel.tabs.items, 1, 80)
+  place(panel.tabs.bosses, 2, 80)
   y = y - ROW - 6
 
   -- The subject: a place's name (click: the next of its names), or an item.
@@ -317,32 +385,40 @@ local function Build()
     local width = (inner - (columns - 1) * 4) / columns
     local made = {}
     for index, value in ipairs(order) do
-      local chip = Chip(panel, names[value], width, function()
+      local chip = Chip(parent, names[value], width, function()
         local subject, id, name = Subject()
         if subject then ns.Toggle(subject, id, field, value, name) end
       end)
-      chip:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD + ((index - 1) % columns) * (width + 4),
-        y - math.floor((index - 1) / columns) * ROW)
+      chip:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD + ((index - 1) % columns) * (width + 4),
+        y - base - math.floor((index - 1) / columns) * ROW)
       made[value] = chip
     end
     y = y - math.ceil(#order / columns) * ROW - 8
     return made
   end
+  panel.upperTop = y
   panel.biomesLabel = heading("")
   panel.biomes = chips(BIOME_ORDER, ns.BIOME_NAMES, "biomes", 2)
+  panel.biomeHeight = panel.upperTop - y
+  panel.bossChips = {}
+  -- From here down everything hangs on one frame that Update moves: the Bosses tab's list is taller.
+  panel.lower = CreateFrame("Frame", nil, panel)
+  panel.lower:SetSize(WIDTH, 10)
+  parent, base = panel.lower, y
   panel.kindsLabel = heading("")
   panel.kinds = chips(KIND_ORDER, ns.KIND_NAMES, "kinds", 4)
 
-  panel.note = Text(panel, 10, 0.5, 0.5, 0.5)
-  panel.note:SetPoint("TOPLEFT", panel, "TOPLEFT", PAD, y - 4)
-  panel.reset = Chip(panel, "Reset this one", 96, function()
+  panel.note = Text(parent, 10, 0.5, 0.5, 0.5)
+  panel.note:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD, y - base - 4)
+  panel.reset = Chip(parent, "Reset this one", 96, function()
     local subject, id = Subject()
     if subject then ns.Reset(subject, id) end
   end)
-  panel.reset:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, y)
+  panel.reset:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, y - base)
   y = y - ROW
+  panel.lowerHeight = base - y
 
-  panel:SetSize(WIDTH, -y + PAD)
+  panel:SetSize(WIDTH, -y + PAD) -- Update sets the height again, by what the tab shows
   panel:Hide()
 end
 

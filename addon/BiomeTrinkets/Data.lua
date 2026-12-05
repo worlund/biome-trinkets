@@ -344,4 +344,131 @@ ns.SETS = {
     kinds = { "demon" } },
 }
 
+-------------------------------------------------------------------------------
+-- Bosses. Inside a dungeon or raid the game hides what kind of creature an
+-- enemy is, so each boss has its kinds here: boss name (as the game's
+-- encounter table writes it) -> kinds. The list of bosses per dungeon is
+-- generated (Areas.lua, ns.INSTANCES); this is the part no table holds.
+--
+-- NOT from the game's data: written from general knowledge of these bosses and
+-- unverified on WoW Forever. A boss left out is one not known well enough to
+-- guess. Wrong or missing ones are corrected in game (settings, Bosses) and
+-- then here.
+-------------------------------------------------------------------------------
+local BEAST, DEMON, DRAGON, ELEMENTAL, GIANT = "beast", "demon", "dragonkin", "elemental", "giant"
+local HUMANOID, MECHANICAL, UNDEAD = "humanoid", "mechanical", "undead"
+
+ns.BOSS_KINDS = {
+  -- Ragefire Chasm
+  ["Oggleflint"] = { HUMANOID }, ["Taragaman the Hungerer"] = { DEMON },
+  ["Jergosh the Invoker"] = { HUMANOID, "orc" }, ["Bazzalan"] = { DEMON },
+  -- Wailing Caverns
+  ["Lady Anacondra"] = { HUMANOID }, ["Lord Cobrahn"] = { HUMANOID }, ["Lord Pythas"] = { HUMANOID },
+  ["Lord Serpentis"] = { HUMANOID }, ["Kresh"] = { BEAST }, ["Skum"] = { BEAST },
+  ["Verdan the Everliving"] = { ELEMENTAL, "plant" },
+  -- Deadmines
+  ["Rhahk'Zor"] = { HUMANOID, "ogre" }, ["Sneed"] = { MECHANICAL, HUMANOID }, ["Miner Johnson"] = { HUMANOID },
+  ["Gilnid"] = { HUMANOID }, ["Captain Greenskin"] = { HUMANOID }, ["Mr. Smite"] = { HUMANOID },
+  ["Cookie"] = { HUMANOID, "murloc" }, ["Edwin VanCleef"] = { HUMANOID },
+  -- Shadowfang Keep
+  ["Rethilgore"] = { HUMANOID, "worgen" }, ["Razorclaw the Butcher"] = { HUMANOID, "worgen" },
+  ["Baron Silverlaine"] = { UNDEAD }, ["Commander Springvale"] = { UNDEAD },
+  ["Odo the Blindwatcher"] = { HUMANOID, "worgen" }, ["Fenrus the Devourer"] = { BEAST, "wolf" },
+  ["Wolf Master Nandos"] = { HUMANOID, "worgen" }, ["Archmage Arugal"] = { HUMANOID },
+  -- Stormwind Stockade
+  ["Targorr the Dread"] = { HUMANOID, "orc" }, ["Kam Deepfury"] = { HUMANOID, "dwarf" },
+  ["Hamhock"] = { HUMANOID, "ogre" }, ["Dextren Ward"] = { HUMANOID }, ["Bazil Thredd"] = { HUMANOID },
+  -- Blackfathom Deeps
+  ["Ghamoo-ra"] = { BEAST }, ["Lady Sarevess"] = { HUMANOID, "naga" }, ["Gelihast"] = { HUMANOID, "murloc" },
+  ["Geilhast"] = { HUMANOID, "murloc" }, ["Lorgus Jett"] = { HUMANOID }, ["Old Serra'kis"] = { BEAST },
+  ["Twilight Lord Kelris"] = { HUMANOID }, ["Aku'mai"] = { BEAST }, ["Baron Aquanis"] = { ELEMENTAL },
+  -- Razorfen Kraul
+  ["Roogug"] = { HUMANOID, "swine" }, ["Aggem Thorncurse"] = { HUMANOID, "swine" },
+  ["Death Speaker Jargba"] = { HUMANOID, "swine" }, ["Overlord Ramtusk"] = { HUMANOID, "swine" },
+  ["Agathelos the Raging"] = { BEAST, "swine" }, ["Charlga Razorflank"] = { HUMANOID, "swine" },
+  -- Gnomeregan
+  ["Grubbis"] = { HUMANOID }, ["Viscous Fallout"] = { ELEMENTAL }, ["Electrocutioner 6000"] = { MECHANICAL },
+  ["Crowd Pummeler 9-60"] = { MECHANICAL }, ["Mekgineer Thermaplugg"] = { HUMANOID, "gnome" },
+  ["Mechanical Menagerie"] = { MECHANICAL },
+  -- Razorfen Downs
+  ["Tuten'kash"] = { UNDEAD }, ["Plaguemaw the Rotting"] = { UNDEAD }, ["Mordresh Fire Eye"] = { UNDEAD },
+  ["Glutton"] = { UNDEAD }, ["Amnennar the Coldbringer"] = { UNDEAD },
+  -- Scarlet Monastery
+  ["Interrogator Vishas"] = { HUMANOID }, ["Bloodmage Thalnos"] = { UNDEAD }, ["Houndmaster Loksey"] = { HUMANOID },
+  ["Arcanist Doan"] = { HUMANOID }, ["Herod"] = { HUMANOID }, ["High Inquisitor Fairbanks"] = { UNDEAD },
+  ["High Inquisitor Whitemane"] = { HUMANOID },
+  -- Uldaman
+  ["Revelosh"] = { HUMANOID }, ["The Lost Dwarves"] = { HUMANOID, "dwarf" }, ["Ancient Stone Keeper"] = { ELEMENTAL },
+  ["Galgann Firehammer"] = { HUMANOID, "dwarf" }, ["Grimlok"] = { HUMANOID }, ["Archaedas"] = { GIANT },
+  -- Zul'Farrak
+  ["Hydromancer Velratha"] = { HUMANOID, "troll" }, ["Gahz'rilla"] = { BEAST }, ["Antu'sul"] = { HUMANOID, "troll" },
+  ["Theka the Martyr"] = { HUMANOID, "troll" }, ["Witch Doctor Zum'rah"] = { HUMANOID, "troll" },
+  ["Shadowpriest Sezz'ziz"] = { HUMANOID, "troll" }, ["Chief Ukorz Sandscalp"] = { HUMANOID, "troll" },
+  -- Maraudon
+  ["Noxxion"] = { ELEMENTAL }, ["Razorlash"] = { ELEMENTAL, "plant" }, ["Tinkerer Gizlock"] = { HUMANOID },
+  ["Lord Vyletongue"] = { DEMON, "satyr" }, ["Celebras the Cursed"] = { HUMANOID }, ["Landslide"] = { ELEMENTAL },
+  ["Rotgrip"] = { BEAST }, ["Princess Theradras"] = { ELEMENTAL },
+  -- Sunken Temple
+  ["Jammal'an the Prophet"] = { HUMANOID, "troll" }, ["Jammal'an and Ogom"] = { HUMANOID, "troll" },
+  ["Atal'ai Defenders"] = { HUMANOID, "troll" },
+  ["Dreamscythe"] = { DRAGON }, ["Weaver"] = { DRAGON }, ["Dreamscythe and Weaver"] = { DRAGON },
+  ["Hazzas"] = { DRAGON }, ["Morphaz"] = { DRAGON }, ["Morphaz and Hazzas"] = { DRAGON },
+  ["Shade of Eranikus"] = { DRAGON },
+  -- Blackrock Depths
+  ["High Interrogator Gerstahn"] = { HUMANOID, "dwarf" }, ["Lord Roccor"] = { ELEMENTAL },
+  ["Houndmaster Grebmar"] = { HUMANOID, "dwarf" }, ["Pyromancer Loregrain"] = { HUMANOID, "dwarf" },
+  ["Lord Incendius"] = { ELEMENTAL }, ["Warder Stilgiss"] = { HUMANOID, "dwarf" },
+  ["Fineous Darkvire"] = { HUMANOID, "dwarf" }, ["General Angerforge"] = { HUMANOID, "dwarf" },
+  ["Golem Lord Argelmach"] = { HUMANOID, "dwarf" }, ["Hurley Blackbreath"] = { HUMANOID, "dwarf" },
+  ["Ribbly Screwspigot"] = { HUMANOID }, ["Plugger Spazzring"] = { HUMANOID, "gnome" },
+  ["Ambassador Flamelash"] = { ELEMENTAL }, ["Magmus"] = { GIANT },
+  ["Princess Moira Bronzebeard"] = { HUMANOID, "dwarf" }, ["Emperor Dagran Thaurissan"] = { HUMANOID, "dwarf" },
+  -- Blackrock Spire
+  ["Highlord Omokk"] = { HUMANOID, "ogre" }, ["Shadow Hunter Vosh'gajin"] = { HUMANOID, "troll" },
+  ["War Master Voone"] = { HUMANOID, "troll" }, ["Mother Smolderweb"] = { BEAST },
+  ["Urok Doomhowl"] = { HUMANOID, "ogre" }, ["Quartermaster Zigris"] = { HUMANOID, "orc" },
+  ["Halycon"] = { BEAST, "wolf" }, ["Gizrul the Slavener"] = { BEAST, "wolf" },
+  ["Overlord Wyrmthalak"] = { DRAGON }, ["Pyroguard Emberseer"] = { ELEMENTAL },
+  ["Warchief Rend Blackhand"] = { HUMANOID, "orc" }, ["The Beast"] = { BEAST }, ["General Drakkisath"] = { DRAGON },
+  -- Scholomance
+  ["Jandice Barov"] = { UNDEAD }, ["Rattlegore"] = { UNDEAD }, ["Marduk Blackpool"] = { UNDEAD },
+  ["Vectus"] = { UNDEAD }, ["Ras Frostwhisperer"] = { UNDEAD }, ["Instructor Malicia"] = { HUMANOID },
+  ["Doctor Theolen Krastinov"] = { HUMANOID }, ["Lorekeeper Polkelt"] = { UNDEAD }, ["The Ravenian"] = { UNDEAD },
+  ["Lord Alexei Barov"] = { UNDEAD }, ["Lady Illucia Barov"] = { UNDEAD }, ["Darkmaster Gandling"] = { HUMANOID },
+  -- Stratholme
+  ["Hearthsinger Forresten"] = { UNDEAD }, ["Timmy the Cruel"] = { UNDEAD }, ["Malor the Zealous"] = { HUMANOID },
+  ["Cannon Master Willey"] = { HUMANOID }, ["Archivist Galford"] = { HUMANOID }, ["Balnazzar"] = { DEMON },
+  ["The Unforgiven"] = { UNDEAD }, ["Baroness Anastari"] = { UNDEAD }, ["Nerub'enkan"] = { UNDEAD },
+  ["Maleki the Pallid"] = { HUMANOID }, ["Magistrate Barthilas"] = { UNDEAD }, ["Ramstein the Gorger"] = { UNDEAD },
+  ["Baron Rivendare"] = { UNDEAD },
+  -- Dire Maul
+  ["Zevrim Thornhoof"] = { DEMON, "satyr" }, ["Hydrospawn"] = { ELEMENTAL }, ["Lethtendris"] = { HUMANOID, "elf" },
+  ["Pusillin"] = { DEMON }, ["Alzzin the Wildshaper"] = { DEMON, "satyr" },
+  ["Tendris Warpwood"] = { ELEMENTAL, "plant" }, ["Immol'thar"] = { DEMON },
+  ["Prince Tortheldrin"] = { HUMANOID, "elf" }, ["Guard Mol'dar"] = { HUMANOID, "ogre" },
+  ["Stomper Kreeg"] = { HUMANOID, "ogre" }, ["Guard Fengus"] = { HUMANOID, "ogre" },
+  ["Guard Slip'kik"] = { HUMANOID, "ogre" }, ["Captain Kromcrush"] = { HUMANOID, "ogre" },
+  ["Cho'Rush the Observer"] = { HUMANOID, "ogre" }, ["King Gordok"] = { HUMANOID, "ogre" },
+  -- Raids
+  ["Onyxia"] = { DRAGON },
+  ["Magmadar"] = { BEAST }, ["Garr"] = { ELEMENTAL }, ["Baron Geddon"] = { ELEMENTAL },
+  ["Golemagg the Incinerator"] = { GIANT }, ["Ragnaros"] = { ELEMENTAL },
+  ["Razorgore the Untamed"] = { DRAGON }, ["Vaelastrasz the Corrupt"] = { DRAGON },
+  ["Broodlord Lashlayer"] = { DRAGON }, ["Firemaw"] = { DRAGON }, ["Ebonroc"] = { DRAGON },
+  ["Flamegor"] = { DRAGON }, ["Chromaggus"] = { DRAGON }, ["Nefarian"] = { DRAGON },
+  ["High Priestess Jeklik"] = { HUMANOID, "troll" }, ["High Priest Venoxis"] = { HUMANOID, "troll" },
+  ["High Priestess Mar'li"] = { HUMANOID, "troll" }, ["Bloodlord Mandokir"] = { HUMANOID, "troll" },
+  ["High Priest Thekal"] = { HUMANOID, "troll" }, ["Gahz'ranka"] = { BEAST },
+  ["High Priestess Arlokk"] = { HUMANOID, "troll" }, ["Jin'do the Hexxer"] = { HUMANOID, "troll" },
+  ["Kurinnaxx"] = { BEAST, "silithid" }, ["Moam"] = { ELEMENTAL }, ["Buru the Gorger"] = { BEAST, "silithid" },
+  ["Ayamiss the Hunter"] = { BEAST, "silithid" },
+  ["Silithid Royalty"] = { BEAST, "silithid" }, ["Fankriss the Unyielding"] = { BEAST, "silithid" },
+  ["Viscidus"] = { ELEMENTAL }, ["Princess Huhuran"] = { BEAST, "silithid" }, ["Ouro"] = { BEAST, "silithid" },
+  ["Anub'Rekhan"] = { UNDEAD }, ["Maexxna"] = { BEAST }, ["The Four Horsemen"] = { UNDEAD },
+  ["Patchwerk"] = { UNDEAD }, ["Grobbulus"] = { UNDEAD }, ["Gluth"] = { UNDEAD }, ["Thaddius"] = { UNDEAD },
+  ["Sapphiron"] = { UNDEAD }, ["Kel'Thuzad"] = { UNDEAD },
+  ["Azuregos"] = { DRAGON }, ["Lord Kazzak"] = { DEMON },
+  ["Emeriss"] = { DRAGON }, ["Lethon"] = { DRAGON }, ["Taerar"] = { DRAGON }, ["Ysondre"] = { DRAGON },
+}
+
 return ns

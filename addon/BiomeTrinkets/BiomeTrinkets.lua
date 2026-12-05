@@ -29,8 +29,8 @@ ns.COLORS = {
   green = { 0.25, 1, 0.4 }, gold = { 1, 0.82, 0.1 }, cyan = { 0.3, 0.85, 1 },
   white = { 1, 1, 1 }, pink = { 1, 0.4, 0.8 }, orange = { 1, 0.55, 0.15 },
 }
-ns.STYLE_ORDER = { "border", "brackets", "glow", "corner" }
-ns.STYLE_NAMES = { border = "Border", brackets = "Brackets", glow = "Glow", corner = "Dot" }
+ns.STYLE_ORDER = { "border", "brackets", "dashes", "glow", "corner" }
+ns.STYLE_NAMES = { border = "Border", brackets = "Brackets", dashes = "Dashes", glow = "Glow", corner = "Dot" }
 ns.MAX_SIZE = 4
 
 local function Defaults()
@@ -42,6 +42,7 @@ local function Defaults()
     minimap = { hide = false, minimapPos = 215 }, -- the names LibDBIcon uses
     places = {},           -- place key -> { name, biomes = { biome = on }, kinds = { kind = on } }
     items = {},            -- item ID   -> { name, biomes = { ... }, kinds = { ... } }
+    bosses = {},           -- boss key  -> { name, kinds = { ... } }
   }
 end
 
@@ -53,7 +54,12 @@ local kinds = {}         -- creature kind -> true, for what you are fighting now
 local kindSource = {}    -- creature kind -> "target" or "place": what said so
 local kindHidden = false -- an enemy is targeted and nothing tells what it is
 local scanned = {}       -- item ID -> { biomes, kinds } read from its tooltip, or false
+local waiting = {}       -- item ID -> true: its text was not all there yet; read it again when it arrives
 local wornPieces = {}    -- armour set -> how many of its pieces you wear
+local instanceID         -- the map number of the dungeon or raid you are in
+local fightBoss          -- boss key: the fight under way, or the one you last wiped on
+local pickedBoss         -- boss key: the one you said you are about to fight
+local boss, bossHow      -- the boss in effect, and why: "target", "fight" or "picked"
 
 -- A value the client will not let addon code look at counts as missing.
 local function Plain(value)
@@ -107,6 +113,16 @@ end
 local kindOfWord = {} -- "undead" -> "undead", "beasts" -> "beast"
 for kind, words in pairs(ns.KIND_WORDS) do
   for _, word in ipairs(words) do kindOfWord[word] = kind end
+end
+
+local bossOf = {}          -- boss key -> { name, instance }
+local bossOfEncounter = {} -- encounter ID -> boss key
+for mapID, instance in pairs(ns.INSTANCES or {}) do
+  for _, entry in ipairs(instance.bosses) do
+    local key = Key(entry[1])
+    bossOf[key] = bossOf[key] or { name = entry[1], instance = mapID }
+    for index = 2, #entry do bossOfEncounter[entry[index]] = key end
+  end
 end
 
 local setOfItem = {} -- item ID -> the armour set it is a piece of
@@ -163,9 +179,21 @@ local function ScanTooltip(itemID)
   if not (C_TooltipInfo and C_TooltipInfo.GetItemByID) then return false end
   local ok, data = pcall(C_TooltipInfo.GetItemByID, itemID)
   data = ok and Plain(data)
-  if type(data) ~= "table" or type(data.lines) ~= "table" then return false end -- not loaded yet: ask again later
+  -- The answer is only kept once the client has the whole item and let every line be read. An item still
+  -- loading shows part of its tooltip, and a "no" remembered from that would hide its bonus for good
+  -- (Draconic Infused Emblem, 2026-12-06).
+  local whole = true
+  if C_Item and C_Item.IsItemDataCachedByID and not Plain(C_Item.IsItemDataCachedByID(itemID)) then
+    whole = false
+    if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+  end
+  if type(data) ~= "table" or type(data.lines) ~= "table" then
+    waiting[itemID] = true
+    return false
+  end
   local biomes, kindList, has = {}, {}, {}
   for _, line in ipairs(data.lines) do
+    if issecretvalue and issecretvalue(line.leftText) then whole = false end -- hidden for now (combat)
     local text = Plain(line.leftText)
     text = type(text) == "string" and text:lower() or ""
     if HasWord(text, "areas") then
@@ -200,8 +228,10 @@ local function ScanTooltip(itemID)
       end
     end
   end
-  scanned[itemID] = (#biomes > 0 or #kindList > 0) and { biomes = biomes, kinds = kindList } or false
-  return scanned[itemID]
+  local read = (#biomes > 0 or #kindList > 0) and { biomes = biomes, kinds = kindList } or false
+  if whole then scanned[itemID] = read end
+  waiting[itemID] = not whole or nil
+  return read
 end
 
 local function SetOf(list)
@@ -213,12 +243,20 @@ end
 -- What the built-in lists say. subject: "places" (id: a place key) or "items"
 -- (id: an item ID). field: "biomes" or "kinds".
 local function BaseSet(subject, id, field)
+  if subject == "bosses" then -- a boss has kinds only
+    local known = bossOf[id]
+    return SetOf(field == "kinds" and known and ns.BOSS_KINDS[known.name] or nil)
+  end
   if subject == "places" then
     return SetOf(field == "biomes" and placeBiomes[id] or placeKinds[id])
   end
   local set
   local listed
-  if field == "biomes" then listed = ns.BIOME_ITEMS[id] else listed = ns.KIND_ITEMS[id] end
+  if field == "biomes" then
+    listed = ns.BIOME_ITEMS[id]
+  else
+    listed = ns.KIND_ITEMS[id] or (ns.KNOWN_KIND_ITEMS or {})[id] -- the second: generated from the game's tables
+  end
   if listed then
     set = SetOf(listed)
   elseif field == "biomes" and itemPlaces[id] then
@@ -269,7 +307,12 @@ local function ReadPlace()
     end
   end
   -- In the open world the instance is the continent, which is in no list.
-  if Plain((IsInInstance())) then add((GetInstanceInfo())) end
+  local inside = Plain((IsInInstance()))
+  if inside then add((GetInstanceInfo())) end
+  local map = inside and Plain((select(8, GetInstanceInfo()))) or nil
+  if map ~= instanceID then
+    instanceID, fightBoss, pickedBoss = map, nil, nil -- another place: no boss carries over
+  end
   add(GetRealZoneText())
   add(GetZoneText())
   add(GetSubZoneText())
@@ -320,12 +363,31 @@ end
 local function ReadTarget()
   local now, from = {}, {}
   local known, enemy = false, false
-  local placeSays = {}
-  for key in pairs(places) do
-    for kind in pairs(EffectiveSet("places", key, "kinds")) do placeSays[kind] = true end
-  end
+  local called = ""
   if Plain(UnitExists("target")) and Plain(UnitCanAttack("player", "target")) then
     enemy = true
+    called = Plain((UnitName("target")))
+    called = type(called) == "string" and called or ""
+  end
+
+  -- The boss in effect: the one targeted, where its name can be read; else the fight under way or the one you
+  -- last wiped on; else the one you picked in the settings.
+  local named = Key(called)
+  named = named and bossOf[named] and named or nil
+  boss = named or fightBoss or pickedBoss
+  bossHow = named and "target" or fightBoss and "fight" or pickedBoss and "picked" or nil
+
+  -- What stands in where the target's own kind cannot be read: the boss's kinds, else the place's.
+  local says, saidBy = {}, "place"
+  if boss and next(EffectiveSet("bosses", boss, "kinds")) then
+    says, saidBy = EffectiveSet("bosses", boss, "kinds"), "boss"
+  else
+    for key in pairs(places) do
+      for kind in pairs(EffectiveSet("places", key, "kinds")) do says[kind] = true end
+    end
+  end
+
+  if enemy then
     local name, id = UnitCreatureType("target")
     name, id = Plain(name), Plain(id)
     local kind
@@ -338,20 +400,19 @@ local function ReadTarget()
     end
     if kind then now[kind], from[kind] = true, "target" end
     if known then
-      local called = Plain((UnitName("target")))
-      called = type(called) == "string" and called:lower() or ""
+      local lower = called:lower()
       for narrow, wide in pairs(ns.KIND_WITHIN) do
         if wide == kind or wide == "any" then
           for _, word in ipairs(ns.KIND_WORDS[narrow]) do
-            if HasWord(called, word) then now[narrow], from[narrow] = true, "target" end
+            if HasWord(lower, word) then now[narrow], from[narrow] = true, "target" end
           end
-          if not now[narrow] and placeSays[narrow] then now[narrow], from[narrow] = true, "place" end
+          if not now[narrow] and says[narrow] then now[narrow], from[narrow] = true, saidBy end
         end
       end
     end
   end
   if not known then
-    for kind in pairs(placeSays) do now[kind], from[kind] = true, "place" end
+    for kind in pairs(says) do now[kind], from[kind] = true, saidBy end
   end
   kinds, kindSource = now, from
   kindHidden = enemy and not known and next(now) == nil
@@ -454,13 +515,19 @@ end
 -------------------------------------------------------------------------------
 local marks = {}
 local BRACKET = 0.34 -- how far along each side a corner bracket reaches
+local DASHES = 8     -- how many dashes march round the icon
+local DASH_SPEED = 26 -- pixels a second
+local HALO = 1.72    -- the halo texture is drawn this much larger than the icon, as the action bars do
 
--- Every style is drawn in your colour over a black backing one pixel wider:
--- without it a border in the colour of the icon under it cannot be seen (a
--- pink border on a pink icon: seen in game on 2026-12-05).
+-- Border, Brackets, Dashes and Dot are drawn in your colour over a black
+-- backing one pixel wider: without it a mark in the colour of the icon under
+-- it cannot be seen (a pink border on a pink icon: seen in game, 2026-12-05).
 --   Border: an edge inside the icon.
 --   Brackets: the four corners only, so the icon stays in view.
---   Glow: the action bar's coloured halo, larger and brighter with the size.
+--   Dashes: short lines marching round the edge. Movement is the clearest cue.
+--   Glow: the action bars' own halo for an item you wear, in your colour. It
+--     hugs the icon's edge and never covers the icon; a larger size makes it
+--     stronger, not wider (a wider, backed halo veiled the icon: 2026-12-06).
 --   Dot ("corner"): a small square in the top right.
 -- Pulse: the mark slowly fades and returns, whatever its style.
 local function ApplyPulse(mark)
@@ -473,10 +540,60 @@ local function ApplyPulse(mark)
   end
 end
 
+-- One stretch of the icon's edge, from `from` to `to` pixels along side
+-- `side` (1 top, 2 right, 3 bottom, 4 left: clockwise, each from its start).
+local function Stretch(mark, texture, side, from, to, thick, inset)
+  texture:ClearAllPoints()
+  if to - from <= 0 then
+    texture:Hide()
+    return
+  end
+  texture:Show()
+  if side == 1 then
+    texture:SetPoint("TOPLEFT", mark, "TOPLEFT", from, -inset)
+    texture:SetSize(to - from, thick)
+  elseif side == 2 then
+    texture:SetPoint("TOPRIGHT", mark, "TOPRIGHT", -inset, -from)
+    texture:SetSize(thick, to - from)
+  elseif side == 3 then
+    texture:SetPoint("BOTTOMRIGHT", mark, "BOTTOMRIGHT", -from, inset)
+    texture:SetSize(to - from, thick)
+  else
+    texture:SetPoint("BOTTOMLEFT", mark, "BOTTOMLEFT", inset, from)
+    texture:SetSize(thick, to - from)
+  end
+end
+
+-- Puts the dashes where they are `mark.travel` pixels into their march. A
+-- dash that reaches a corner carries on round it: its two pieces are the
+-- part on the side it started on and the part on the next.
+local function PlaceDashes(mark)
+  local side, thick = mark.side, db.size
+  local round = side * 4
+  local length = round / DASHES * 0.5
+  for index = 1, DASHES do
+    local start = (mark.travel + (index - 1) * round / DASHES) % round
+    local on = math.floor(start / side)       -- 0 to 3: the side the dash starts on
+    local from = start - on * side
+    local over = math.max(0, from + length - side) -- what has turned the corner
+    local piece = (index - 1) * 2
+    Stretch(mark, mark.dashBacks[piece + 1], on + 1, math.max(0, from - 1), math.min(side, from + length + 1), thick + 2, 0)
+    Stretch(mark, mark.dashes[piece + 1], on + 1, from, math.min(side, from + length), thick, 1)
+    Stretch(mark, mark.dashBacks[piece + 2], (on + 1) % 4 + 1, 0, over > 0 and over + 1 or 0, thick + 2, 0)
+    Stretch(mark, mark.dashes[piece + 2], (on + 1) % 4 + 1, 0, over, thick, 1)
+  end
+end
+
+local function March(mark, elapsed)
+  mark.travel = (mark.travel + elapsed * DASH_SPEED) % (mark.side * 4)
+  PlaceDashes(mark)
+end
+
 local function Style(mark)
   local color, style, size = ns.Accent(), db.style, db.size
   local width = mark.owner.GetWidth and mark.owner:GetWidth() or 0
   if not width or width <= 0 then width = 36 end
+  mark.side = width
 
   for index, edge in ipairs(mark.edges) do
     local back = mark.edgeBacks[index]
@@ -507,12 +624,27 @@ local function Style(mark)
     end
   end
 
-  local spread = 1.6 + size * 0.1
-  mark.glow:SetShown(style == "glow")
-  mark.glow:SetSize(width * spread, width * spread)
-  mark.glow:SetVertexColor(color[1], color[2], color[3], math.min(1, 0.4 + size * 0.2))
-  mark.glowBack:SetShown(style == "glow")
-  mark.glowBack:SetSize(width * spread, width * spread)
+  for index, dash in ipairs(mark.dashes) do
+    dash:SetColorTexture(color[1], color[2], color[3], 1)
+    dash:Hide()
+    mark.dashBacks[index]:Hide()
+  end
+  if style == "dashes" then
+    PlaceDashes(mark)
+    mark:SetScript("OnUpdate", March)
+  else
+    mark:SetScript("OnUpdate", nil)
+  end
+
+  -- The halo keeps its place at the icon's edge. Sizes 1 and 2 are one layer, fainter and full; 3 and 4 add
+  -- a second layer over it, which is how an additive texture is made stronger.
+  for layer, glow in ipairs(mark.glows) do
+    local strength = layer == 1 and math.min(1, 0.4 + size * 0.3) or (size - 2) * 0.5
+    glow:SetShown(style == "glow" and strength > 0)
+    glow:SetSize(width * HALO, width * HALO)
+    glow:SetVertexColor(color[1], color[2], color[3], math.max(0, strength))
+  end
+  mark.glow = mark.glows[1]
 
   local dot = 4 + size * 2
   mark.dot:SetShown(style == "corner")
@@ -535,11 +667,12 @@ local function MarkOf(button)
   mark:SetAllPoints(button)
   mark:SetFrameLevel(button:GetFrameLevel() + 6) -- over the cooldown swipe
   mark.owner = button
+  mark.travel = 0
   -- A black piece (sublevel 0) and the coloured piece one pixel inside it (sublevel 1).
   local function piece(list, sublevel, anchor)
     local texture = mark:CreateTexture(nil, "OVERLAY", nil, sublevel)
     if sublevel == 0 then texture:SetColorTexture(0, 0, 0, 1) end
-    anchor(texture, sublevel)
+    if anchor then anchor(texture, sublevel) end
     list[#list + 1] = texture
   end
 
@@ -576,14 +709,20 @@ local function MarkOf(button)
     end
   end
 
-  mark.glowBack = mark:CreateTexture(nil, "OVERLAY", nil, 0)
-  mark.glowBack:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-  mark.glowBack:SetVertexColor(0, 0, 0, 0.6) -- darkens the icon's rim so the halo reads on a light icon
-  mark.glowBack:SetPoint("CENTER", mark, "CENTER", 0, 0)
-  mark.glow = mark:CreateTexture(nil, "OVERLAY", nil, 1)
-  mark.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
-  mark.glow:SetBlendMode("ADD")
-  mark.glow:SetPoint("CENTER", mark, "CENTER", 0, 0)
+  mark.dashes, mark.dashBacks = {}, {}
+  for _ = 1, DASHES * 2 do -- each dash: the piece on its side, and the piece round the corner
+    piece(mark.dashBacks, 0)
+    piece(mark.dashes, 1)
+  end
+
+  mark.glows = {}
+  for layer = 1, 2 do
+    local glow = mark:CreateTexture(nil, "OVERLAY", nil, layer)
+    glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+    glow:SetBlendMode("ADD")
+    glow:SetPoint("CENTER", mark, "CENTER", 0, 0)
+    mark.glows[layer] = glow
+  end
   mark.dotEdge = mark:CreateTexture(nil, "OVERLAY", nil, 2)
   mark.dotEdge:SetColorTexture(0, 0, 0, 1)
   mark.dotEdge:SetPoint("TOPRIGHT", mark, "TOPRIGHT", 0, 0)
@@ -678,6 +817,34 @@ function ns.Seen() return seen end
 function ns.Now() return active, kinds, kindSource, kindHidden end
 function ns.Effective(subject, id, field) return EffectiveSet(subject, id, field) end
 
+-- The dungeon or raid you are in: its name and its bosses in the game's order, or nothing.
+function ns.Instance()
+  local instance = instanceID and ns.INSTANCES and ns.INSTANCES[instanceID]
+  if not instance then return nil end
+  local list = {}
+  for _, entry in ipairs(instance.bosses) do list[#list + 1] = { key = Key(entry[1]), name = entry[1] } end
+  return instance.name, list
+end
+
+-- The boss in effect and why ("target", "fight", "picked"), or nothing.
+function ns.Boss() return boss, bossHow end
+function ns.BossName(key) return bossOf[key] and bossOf[key].name end
+
+-- Says which boss you are about to fight; the same one again takes that back.
+function ns.PickBoss(key)
+  pickedBoss = (key ~= pickedBoss and bossOf[key]) and key or nil
+  Refresh()
+end
+
+-- Shows the mark on a button of the settings window, as it is drawn on an item: a preview.
+function ns.Preview(button)
+  local mark = MarkOf(button)
+  if mark then
+    mark:Show()
+    ApplyPulse(mark)
+  end
+end
+
 function ns.Restyle()
   for _, mark in ipairs(marks) do Style(mark) end
 end
@@ -715,6 +882,7 @@ function ns.CountOwn()
   local count = 0
   for _ in pairs(db.places) do count = count + 1 end
   for _ in pairs(db.items) do count = count + 1 end
+  for _ in pairs(db.bosses) do count = count + 1 end
   return count
 end
 
@@ -723,7 +891,8 @@ function ns.Summary()
   local here, biomes = {}, NamesOf(Members(active, ns.BIOME_NAMES), ns.BIOME_NAMES)
   for _, place in ipairs(seen) do here[#here + 1] = place.name end
   table.sort(here)
-  local SAID = { target = " (your target)", place = " (most of this place)" }
+  local SAID = { target = " (your target)", place = " (most of this place)",
+    boss = boss and (" (boss: " .. bossOf[boss].name .. ")") or "" }
   local members, enemies, mixed = Members(kinds, ns.KIND_NAMES), {}, false
   for _, kind in ipairs(members) do
     if kindSource[kind] ~= kindSource[members[1]] then mixed = true end
@@ -763,7 +932,8 @@ local function TooltipLine(tooltip, data)
   if onTarget ~= nil then
     local why
     if onTarget then
-      why = said == "target" and "active on your target" or "active (most of this place)"
+      why = said == "target" and "active on your target"
+        or said == "boss" and ("active (boss: " .. bossOf[boss].name .. ")") or "active (most of this place)"
     else
       why = kindHidden and "the game hides what your target is here" or "not active now"
     end
@@ -815,6 +985,10 @@ local function Status()
   print(TITLE .. "you are in " .. here)
   print("  biomes: " .. biomes)
   if fighting then print("  enemies: " .. fighting) end
+  if boss then
+    local how = { target = "your target", fight = "this fight", picked = "picked by you" }
+    print("  boss: " .. bossOf[boss].name .. " (" .. how[bossHow] .. ")")
+  end
   local any = false
   for _, itemID in ipairs(OwnedItems()) do
     local works = Works(itemID)
@@ -859,6 +1033,7 @@ local function TargetInfo()
       print(("  tooltip line %d: %s"):format(index, (issecretvalue and issecretvalue(line)) and show(line) or show(line.leftText)))
     end
   end)
+  print("  name: " .. show((UnitName("target")))) -- a boss is known by it where it can be read
 end
 
 SLASH_BIOMETRINKETS1 = "/biome"
@@ -879,7 +1054,7 @@ SlashCmdList.BIOMETRINKETS = function(message)
     if ns.ApplyMinimap then ns.ApplyMinimap() end
     Refresh()
   elseif command == "reset" then
-    db.places, db.items = {}, {}
+    db.places, db.items, db.bosses = {}, {}, {}
     print(TITLE .. "your own mappings are gone; the built-in lists are back in use")
     Refresh()
   elseif command == "" then
@@ -896,7 +1071,7 @@ end
 -------------------------------------------------------------------------------
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
-events:SetScript("OnEvent", function(self, event, name)
+events:SetScript("OnEvent", function(self, event, name, ...)
   if event == "ADDON_LOADED" then
     if name ~= ADDON then return end
     BiomeTrinketsDB = type(BiomeTrinketsDB) == "table" and BiomeTrinketsDB or {}
@@ -911,13 +1086,28 @@ events:SetScript("OnEvent", function(self, event, name)
     HookTooltips()
     self:UnregisterEvent("ADDON_LOADED")
     for _, other in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
-      "ZONE_CHANGED_NEW_AREA", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED" }) do
-      self:RegisterEvent(other)
+      "ZONE_CHANGED_NEW_AREA", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED",
+      "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "ENCOUNTER_START", "ENCOUNTER_END" }) do
+      pcall(self.RegisterEvent, self, other) -- an event this client does not have must not stop the rest
     end
     return
   end
   -- PLAYER_REGEN_ENABLED: marks that had to wait for the end of combat, and a
   -- target whose kind was hidden during it.
+  if event == "ENCOUNTER_START" then
+    fightBoss = bossOfEncounter[Plain(name)] -- name: here the encounter's number
+  elseif event == "ENCOUNTER_END" then
+    local _, _, _, success = ...
+    if Plain(success) == 1 then -- dead: nothing to prepare for. After a wipe the boss stays, for the next try.
+      if pickedBoss == fightBoss or pickedBoss == bossOfEncounter[Plain(name)] then pickedBoss = nil end
+      fightBoss = nil
+    end
+  end
+  if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
+    -- These arrive for every item anything asks about: only one we are waiting for matters.
+    if not waiting[Plain(name)] then return end
+    waiting[Plain(name)] = nil
+  end
   if event == "PLAYER_LOGIN" and ns.OnLogin then ns.OnLogin() end -- every addon is loaded by now
   Refresh()
 end)

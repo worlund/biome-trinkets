@@ -29,18 +29,23 @@ Type `/biome` in game to check it sees where you are.
 | Tooltip line / minimap button on or off | `/biome tooltip`, `/biome minimap` |
 | Drop all your own mappings | `/biome reset` |
 
-The mark: four styles (Border, Brackets, Glow, Dot), sizes 1 to 4, six colours, and an optional pulse. Every
-style has a black backing so it shows on any icon.
+The mark: five styles (Border, Brackets, Dashes, Glow, Dot), sizes 1 to 4, six colours, and an optional pulse.
+The settings window shows a live preview of what you pick.
 
 Own mappings: open the settings, pick **This place** or **An item**, click the biomes or enemy kinds that apply.
 A chip with `*` is one you changed.
+
+Bosses: inside a dungeon or raid the game hides what kind of creature your target is. The **Bosses** tab lists
+that dungeon's bosses: click the one you are about to fight and the items for its kind are marked. Once a
+fight starts the addon knows the boss by itself, and keeps it after a wipe. A `?` marks a boss whose kind
+is not set yet: click it, then click its kind.
 
 ## Project
 
 | Path | What |
 |---|---|
 | `addon/BiomeTrinkets/Data.lua` | The lists: biome places, items, sets, creature kinds. **Edit this to extend.** |
-| `addon/BiomeTrinkets/Areas.lua` | Area IDs per biome. Generated, never edited by hand. |
+| `addon/BiomeTrinkets/Areas.lua` | Area IDs per biome, and the creature-kind items. Generated, never edited by hand. |
 | `addon/BiomeTrinkets/BiomeTrinkets.lua` | Logic: place, target, item lookup, marks, tooltips, `/biome`. |
 | `addon/BiomeTrinkets/Options.lua` | Settings window and minimap button. |
 | `tools/` | Tests, the game-data audit, the generator. |
@@ -57,7 +62,7 @@ For changing the addon. Needs Python 3 with `lupa` (`pip install lupa`). Run fro
 | `tools\test.py` | Runs the addon under Lua 5.1 against a stand-in client. Must print `ok`. |
 | `tools\mutate.py` | Breaks the addon on purpose; every break must be caught by the test. |
 | `tools\fetch_db.py <folder> [build]` | Downloads the game's data tables. |
-| `tools\gen_areas.py <folder>` | Writes `Areas.lua` from the tables. |
+| `tools\gen_areas.py <folder>` | Writes `Areas.lua` (areas, creature-kind items) from the tables. |
 | `tools\audit_db.py <folder> [-v]` | Compares the addon with the tables. Must print `no problems`. |
 
 ## Releases

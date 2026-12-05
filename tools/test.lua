@@ -25,6 +25,8 @@ local game = {
   bags = {},        -- list of item IDs in bag 0
   tooltips = {},    -- item ID -> list of lines
   names = {},
+  loading = {},     -- item ID -> true: the client does not have its text yet
+  requested = {},   -- item IDs the addon asked the client to load
   -- What this client calls some areas: a raid wing the English lists do not know, and two zones in German.
   areaNames = { [17179] = "Frozen Vault", [11] = "Sumpfland", [15] = "D\195\188stermarschen", [618] = "\208\151\208\184\208\188\208\189\208\184\208\181 \208\154\208\187\209\142\209\135\208\184" },
 }
@@ -38,6 +40,7 @@ local function Widget(protected)
   function w:SetTexture(texture) self.texture = texture end
   function w:SetAlpha(alpha) self.alpha = alpha end
   function w:SetSize(width, height) self.width, self.height = width, height end
+  function w:SetPoint(point, _, _, x, y) self.point = { point, x, y } end
   function w:SetWidth(width) self.width = width end
   function w:SetHeight(height) self.height = height end
   function w:GetWidth() return self.width or 0 end
@@ -101,7 +104,9 @@ function GetZoneText() return game.zone end
 function GetSubZoneText() return game.subzone end
 function GetMinimapZoneText() return game.subzone end
 function IsInInstance() return game.instance ~= nil, game.instance and "party" or "none" end
-function GetInstanceInfo() return game.instance or "Eastern Kingdoms", game.instance and "party" or "none" end
+function GetInstanceInfo()
+  return game.instance or "Eastern Kingdoms", game.instance and "party" or "none", 1, "", 5, 0, false, game.instanceMap or 0
+end
 function InCombatLockdown() return game.combat end
 C_Map = { GetAreaInfo = function(areaID) return game.areaNames[areaID] end }
 function GetInventoryItemID(_, slot) return game.worn[slot] end
@@ -109,7 +114,11 @@ C_Container = {
   GetContainerNumSlots = function(bag) return bag == 0 and #game.bags or 0 end,
   GetContainerItemID = function(_, slot) return game.bags[slot] end,
 }
-C_Item = { GetItemNameByID = function(id) return game.names[id] end, GetItemIconByID = function(id) return id end }
+C_Item = {
+  GetItemNameByID = function(id) return game.names[id] end, GetItemIconByID = function(id) return id end,
+  IsItemDataCachedByID = function(id) return not game.loading[id] end,
+  RequestLoadItemDataByID = function(id) game.requested[id] = true end,
+}
 UIParent, Minimap, GameTooltip = Widget(), Widget(), Widget()
 Minimap:SetSize(140, 140)
 STANDARD_TEXT_FONT = "Fonts/FRIZQT__.TTF"
@@ -188,8 +197,8 @@ local function Marked(button)
   local mark = rawget(button, "BiomeTrinketsMark")
   return mark ~= nil and mark.shown == true
 end
-local function Go(zone, subzone, instance)
-  game.zone, game.subzone, game.instance = zone, subzone or "", instance
+local function Go(zone, subzone, instance, map)
+  game.zone, game.subzone, game.instance, game.instanceMap = zone, subzone or "", instance, map
   Fire("ZONE_CHANGED_NEW_AREA")
 end
 
@@ -208,6 +217,16 @@ for alias, place in pairs(ns.PLACE_ALIASES) do
     for _, name in ipairs(list) do if name == place then known = true end end
   end
   Check("alias " .. alias .. " points at a listed place", known, true)
+end
+
+-- Every boss given a kind is a boss the game's table has, and every kind is one the addon knows.
+local tableBosses = {}
+for _, instance in pairs(ns.INSTANCES) do
+  for _, entry in ipairs(instance.bosses) do tableBosses[entry[1]] = true end
+end
+for name, list in pairs(ns.BOSS_KINDS) do
+  Check("boss " .. name .. " is in the game's table", tableBosses[name], true)
+  for _, kind in ipairs(list) do Check(name .. "'s kind " .. kind .. " is known", ns.KIND_NAMES[kind] ~= nil, true) end
 end
 
 -- Login.
@@ -592,6 +611,65 @@ Target(nil)
 for slot = 1, 10 do game.worn[slot] = nil end
 Fire("PLAYER_EQUIPMENT_CHANGED")
 
+-- An item whose text the client has not loaded yet is read again when it arrives (2026-12-06).
+local LATE, HIDDEN, EMBLEM = 999030, 999031, 22268
+game.loading[LATE] = true
+game.tooltips[LATE] = { "Trinket" } -- only its first line so far
+menu.list = { LATE, EMBLEM }
+Go("Tanaris")
+Target({ "Dragonkin", 2, "normal" })
+menu:ShowItemMenu()
+Check("text not loaded yet: not marked", Marked(list[1]), false)
+Check("and the client was asked for it", game.requested[LATE], true)
+Check("an item listed from the game tables needs no tooltip at all (Draconic Infused Emblem)", Marked(list[2]), true)
+game.tooltips[LATE] = { "Trinket", "Equip: Spell damage is doubled against Dragonkin." }
+game.loading[LATE] = nil
+Fire("ITEM_DATA_LOAD_RESULT", 424242, true) -- an item nothing here ever asked about
+Check("another item's text arriving changes nothing", Marked(list[1]), false)
+Fire("ITEM_DATA_LOAD_RESULT", LATE, true)
+Check("its own text arriving: marked, without a redraw", Marked(list[1]), true)
+-- The same when the text is there but hidden (combat).
+game.tooltips[HIDDEN] = { "Trinket", SECRET }
+menu.list[1] = HIDDEN
+menu:ShowItemMenu()
+Check("text hidden: not marked", Marked(list[1]), false)
+game.tooltips[HIDDEN] = { "Trinket", "Equip: +30 Attack Power when fighting Dragonkin." }
+menu:ShowItemMenu()
+Check("readable later: recognised, the earlier 'no' was not kept", Marked(list[1]), true)
+Target(nil)
+
+-- Bosses: inside a dungeon the game hides what an enemy is, so each boss has kinds of its own (2026-12-06).
+menu.list = { CANNON, EMBLEM, ESSENCE } -- against Undead, Dragonkin, Trolls
+Go("Sunken Temple", "", "Sunken Temple", 109)
+menu:ShowItemMenu()
+Check("Sunken Temple, no boss known: no creature item marked", Marked(list[1]) or Marked(list[2]) or Marked(list[3]), false)
+Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
+Check("the fight with Hazzas starts: the Dragonkin item is marked", Marked(list[2]), true)
+Check("its tooltip names the boss", Tooltip(EMBLEM)[1].text, "Bonus against Dragonkin: active (boss: Hazzas)")
+Check("the Troll item is not", Marked(list[3]), false)
+Fire("ENCOUNTER_END", 3585, "Hazzas", 1, 5, 0)
+Check("a wipe: still marked, for the next try", Marked(list[2]), true)
+Fire("ENCOUNTER_END", 3585, "Hazzas", 1, 5, 1)
+Check("the boss dies: no longer marked", Marked(list[2]), false)
+Fire("ENCOUNTER_START", 490, "Morphaz", 1, 5)
+Check("the same boss under another game mode's encounter number", Marked(list[2]), true)
+Fire("ENCOUNTER_START", 999999, "Somebody New", 1, 5)
+Check("an encounter no list knows: nothing claimed", Marked(list[2]), false)
+-- Where a target's name can be read, targeting the boss is enough.
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, "Jammal'an the Prophet" })
+Check("a boss targeted by name: its kinds (a Troll)", Marked(list[3]), true)
+Check("and nobody else's", Marked(list[2]), false)
+printed = {}
+SlashCmdList.BIOMETRINKETS("")
+Check("status: the enemies come from the boss", printed[3], "  enemies: Humanoids, Trolls (boss: Jammal'an the Prophet)")
+Check("status: the boss and why", printed[4], "  boss: Jammal'an the Prophet (your target)")
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("name hidden too: nothing claimed", Marked(list[3]), false)
+Target(nil)
+Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
+Go("Wetlands")
+Check("leaving the dungeon forgets the boss", Marked(list[2]), false)
+
 -- The settings window ---------------------------------------------------------
 local function Click(widget, ...) widget.scripts.OnClick(widget, ...) end
 local db = BiomeTrinketsDB
@@ -621,10 +699,41 @@ Check("brackets: all eight bars and their backings show", reedMark.brackets[8].s
 Check("brackets: nothing else", reedMark.edges[1].shown or reedMark.glow.shown or reedMark.dot.shown, false)
 Check("brackets: a bar reaches a third of the side", reedMark.brackets[1].width, 12)
 Click(panel.styles.glow)
-local spread = reedMark.glow.width
+local halo = reedMark.glow.width
+Check("glow at size 2: one layer", reedMark.glows[1].shown and not reedMark.glows[2].shown, true)
 Click(panel.sizes[4])
 Check("size 4 saved", db.size, 4)
-Check("a larger size spreads the glow", reedMark.glow.width > spread, true)
+Check("a larger size adds a second layer", reedMark.glows[2].shown, true)
+Check("and leaves the halo where it was, at the icon's edge", reedMark.glow.width, halo)
+Click(panel.sizes[2])
+-- Dashes: short lines that march round the icon.
+local function Shown(list)
+  local count = 0
+  for _, texture in ipairs(list) do count = count + (texture.shown and 1 or 0) end
+  return count
+end
+Click(panel.styles.dashes)
+Check("dashes style saved", db.style, "dashes")
+Check("dashes: every dash is drawn", Shown(reedMark.dashes) >= 8, true)
+Check("dashes: each on its black backing", Shown(reedMark.dashBacks) >= 8, true)
+Check("dashes: nothing else", reedMark.edges[1].shown or reedMark.glow.shown or reedMark.brackets[1].shown, false)
+local before = reedMark.dashes[1].point[2]
+reedMark.scripts.OnUpdate(reedMark, 0.5)
+Check("dashes march: half a second on, the first has moved 13 pixels along the top", reedMark.dashes[1].point[2], before + 13)
+reedMark.travel = 34 -- two pixels short of the corner
+reedMark.scripts.OnUpdate(reedMark, 0)
+Check("a dash at a corner: the part still on its side", reedMark.dashes[1].shown and reedMark.dashes[1].width, 2)
+Check("and the rest of it round the corner, down the right side", reedMark.dashes[2].shown and reedMark.dashes[2].point[1], "TOPRIGHT")
+Click(panel.styles.border)
+Check("another style: the dashes are gone", Shown(reedMark.dashes) + Shown(reedMark.dashBacks), 0)
+Check("and nothing marches on", reedMark.scripts.OnUpdate, nil)
+-- The preview: three sample icons in the window that always carry the mark.
+local sample = rawget(panel.previews[1], "BiomeTrinketsMark")
+Check("the preview shows the mark", sample ~= nil and sample.shown, true)
+Check("in the style picked", sample.edges[1].shown, true)
+Click(panel.styles.brackets)
+Check("and follows a change of style", sample.brackets[1].shown and not sample.edges[1].shown, true)
+Click(panel.sizes[4])
 Click(panel.styles.border)
 -- Pulse: only a mark that shows pulses.
 Check("pulse is off to begin with", reedMark.pulse.playing, false)
@@ -744,6 +853,66 @@ SlashCmdList.BIOMETRINKETS("reset")
 Check("reset: places", next(db.places), nil)
 Check("reset: items", next(db.items), nil)
 Check("the window follows", panel.note.text, "Built-in lists in use")
+
+-- The Bosses tab: click the boss you are about to fight; fix its kind where it is wrong or not set.
+menu.list = { CANNON, EMBLEM, ESSENCE }
+Go("Sunken Temple", "", "Sunken Temple", 109)
+menu:ShowItemMenu()
+Click(panel.tabs.bosses)
+local function BossChip(name)
+  for _, chip in ipairs(panel.bossChips) do
+    if chip.shown and chip.label:gsub(" %?$", "") == name then return chip end
+  end
+end
+Check("the tab lists this dungeon's bosses", BossChip("Hazzas") ~= nil and BossChip("Jammal'an the Prophet") ~= nil, true)
+Check("a boss nobody has set a kind for carries a ?", BossChip("Atal'alarion").label, "Atal'alarion ?")
+Check("one with a kind does not", BossChip("Hazzas").label, "Hazzas")
+Check("the biome chips make way for the list", panel.biomes.marsh.shown, false)
+Check("nothing picked yet: no kind lit", panel.kinds.dragonkin.on, false)
+Click(BossChip("Hazzas"))
+Check("picked: its chip is lit", BossChip("Hazzas").on, true)
+Check("picked: its kind is lit", panel.kinds.dragonkin.on, true)
+Check("picked: the Dragonkin item is marked before any fight", Marked(list[2]), true)
+Check("the window says what holds", panel.name.text:find("picked", 1, true) ~= nil, true)
+-- A boss with no kind set: set it by hand.
+Click(BossChip("Atal'alarion"))
+Check("an unset boss picked: nothing marked", Marked(list[1]) or Marked(list[2]) or Marked(list[3]), false)
+Click(panel.kinds.undead)
+Check("its kind set by hand: saved under the boss", db.bosses.atalalarion.kinds.undead, true)
+Check("and the Undead item is marked", Marked(list[1]), true)
+Check("its chip loses the ? and gains the *", BossChip("Atal'alarion").text.text, "Atal'alarion *")
+-- A boss whose built-in kind is wrong: take it off.
+Click(BossChip("Hazzas"))
+Click(panel.kinds.dragonkin)
+Check("a built-in kind taken off a boss", db.bosses.hazzas.kinds.dragonkin, false)
+Check("the Dragonkin item is no longer marked", Marked(list[2]), false)
+Click(panel.reset)
+Check("reset: the built-in kind is back", Marked(list[2]), true)
+Click(BossChip("Hazzas"))
+Check("clicking the picked boss again takes the pick back", Marked(list[2]), false)
+-- A fight overrules the pick, and a kill clears it.
+Click(BossChip("Atal'alarion"))
+Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
+Check("the fight under way wins over the pick", BossChip("Hazzas").on and not BossChip("Atal'alarion").on, true)
+Fire("ENCOUNTER_END", 3585, "Hazzas", 1, 5, 1)
+Check("after the kill the pick holds again", BossChip("Atal'alarion").on, true)
+Fire("ENCOUNTER_START", 3582, "Atal'alarion", 1, 5)
+Fire("ENCOUNTER_END", 3582, "Atal'alarion", 1, 5, 1)
+Check("killing the picked boss clears the pick", BossChip("Atal'alarion").on, false)
+local tall = panel.height
+Go("Onyxia's Lair", "", "Onyxia's Lair", 249)
+Check("another instance: its own list", BossChip("Onyxia") ~= nil and BossChip("Hazzas") == nil, true)
+Click(BossChip("Onyxia"))
+Check("a chip reused from the last dungeon picks its new boss", panel.name.text:find("Onyxia", 1, true) ~= nil, true)
+Click(BossChip("Onyxia"))
+Check("a shorter list makes a shorter window", panel.height < tall, true)
+Go("Wetlands")
+Check("outside: the window says there is no list", panel.name.text, "No boss list for this place")
+Click(panel.tabs.places)
+Check("back on the place tab the biome chips return", panel.biomes.marsh.shown, true)
+SlashCmdList.BIOMETRINKETS("reset")
+Check("/biome reset drops the boss mappings too", next(db.bosses), nil)
+Go("Scholomance", "", "Scholomance") -- where the checks below expect to be
 
 -- The minimap button (our own: no LibDBIcon here).
 local mini = LibDBIcon10_BiomeTrinkets

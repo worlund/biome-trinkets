@@ -10,6 +10,10 @@ Client 1.60.1 (build 71309), interface 16001. Written 2026-12-05.
 4. **Own mappings** (`BiomeTrinketsDB.places` / `.items`) are laid over the lists, saved as differences only.
 5. **Mark**: runs after each redraw of the trinket menu addon's lists, and on zone, target and gear changes.
 
+Inside a dungeon the target's kind is hidden, so step 2 falls back in this order: the **boss in effect**
+(the one targeted where its name is readable, else the fight under way or last wiped on, else the one picked
+in the settings), then the place's usual kind.
+
 ## What the client allows
 
 | Wanted | Result |
@@ -18,9 +22,11 @@ Client 1.60.1 (build 71309), interface 16001. Written 2026-12-05.
 | Zone, subzone, instance name | Readable, in and out of combat |
 | Area name from an area ID | `C_Map.GetAreaInfo(id)`, in the client's language |
 | Target's creature type | **Hidden inside dungeons**, even out of combat. Expected readable outdoors |
+| Target's name | Its own restriction (`SecretWhenUnitNameIdentityRestricted`), not the type's. Whether it is readable in a dungeon: not yet seen (`/biome target` prints it) |
+| Which boss is being fought | `ENCOUNTER_START` / `ENCOUNTER_END` give the encounter's number; `GetInstanceInfo`'s 8th return is the dungeon's map number |
 | Target's rank (elite, boss) | Readable inside dungeons |
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
-| Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText` |
+| Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText`. Incomplete until the item is loaded |
 | Line in every item tooltip | `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, fn)` |
 
 - Anything may come back as a **secret value**: no comparing, arithmetic, indexing or string methods on it.
@@ -39,11 +45,14 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | A spell's area list | `SpellCastingRequirements.RequiredAreasID`, also on spells it triggers (`SpellEffect.EffectTriggerSpell`) |
 | A spell's text | `Spell.Description_lang` |
 | Set bonuses | `ItemSetSpell` (`Threshold` = pieces needed), pieces in `ItemSet` |
+| Bosses per dungeon and raid | `DungeonEncounter` (`MapID`, `OrderIndex`, the encounter number as `ID`); `Map` names the map |
 
 - Some biome items have no area list on their spells: the biome is only in the text. Check both.
 - Items changed by hotfix have no `ItemSparse` row, so no name. Their IDs and spells are there.
 - Some areas in the biome lists have no name in `AreaTable` (new raid wings). `Areas.lua` carries their IDs.
 - The tables do not say which creatures a "Troll" or "Plant" bonus applies to. Only item text names the kind.
+- The tables do not say what kind of creature a boss is (`Creature` holds a few hundred rows, not the bosses).
+  `BOSS_KINDS` in `Data.lua` is written from general knowledge and unverified: 212 of 343 bosses set.
 - The client also carries items and sets of other game modes. Presence in the tables is not proof of existence.
 - Guide sites were incomplete: no Volcanic list, 17 biome items and all sets missing.
 
@@ -72,9 +81,15 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Trap | Rule |
 |---|---|
 | Lists from guide sites | Use the game tables and `audit_db.py` |
+| A tooltip read once and remembered | An item still loading shows part of its text; a "no" from that hid a real bonus (seen in game). Keep an answer only when `C_Item.IsItemDataCachedByID` is true and no line was hidden; read again on `ITEM_DATA_LOAD_RESULT` |
+| Recognising known items from their tooltip at run time | `gen_areas.py` writes them into `Areas.lua` from the tables (`KNOWN_KIND_ITEMS`). The tooltip rule is for items the tables do not have yet |
 | A mark in one flat colour | It vanishes on an icon of that colour (pink border, pink icon: seen in game). Every style sits on a black backing |
-| Dotted or dashed borders for emphasis | Read as "selected" and turn to noise at icon size. Use the backing, brackets or the pulse |
+| A halo made wider and given a dark copy behind it | It veiled the icon (seen in game). The halo stays at the icon's edge, as the action bars draw it; strength is a second layer, not size |
+| Judging a mark's look without seeing it | Every style is a guess until drawn. The settings window has a live preview on three icons of different colours: ask for a screenshot of it |
+| Static dotted borders | Read as "selected". Dashes that march round the edge read as "look here": the Dashes style |
 | "Troll" treated as a creature type | Kinds without a type go in `KIND_WITHIN`: name or place decides |
+| Expecting the target to say which boss it is | In a dungeon nothing may. Before the pull the boss is picked by hand (settings, Bosses); from the pull on the encounter event names it, and a wipe keeps it |
+| One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |
 | A set piece marked when one piece is worn | A set counts only at `need` pieces (`wornPieces`) |
 | A kind word anywhere in a tooltip counts | Only in a sentence that says against / fighting / damage to / as much |
 | Biome phrases without "areas" ("Strongholds and Cities", "in swamps") | `BIOME_PHRASES` |

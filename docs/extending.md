@@ -31,8 +31,10 @@ All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
 | **Zone or dungeon in a biome** | Name into `BIOME_PLACES[<biome>]`. If the client calls it something else, `PLACE_ALIASES` |
 | **Biome item** | `BIOME_ITEMS[itemID] = { "<biome>", ... }` |
 | **Place item** | `PLACE_ITEMS[itemID] = { "<zone>", ... }` |
-| **Creature item** | Usually nothing: it is read from the tooltip. If not, `KIND_ITEMS[itemID] = { "<kind>" }` |
+| **Creature item** | Usually nothing: `gen_areas.py` lists it from the tables, and an item newer than the tables is read from its tooltip. To overrule both, `KIND_ITEMS[itemID] = { "<kind>" }` |
 | **Dungeon's enemy kind** | `PLACE_KINDS["<dungeon>"] = { "<kind>" }`. Only where the dungeon is plainly one kind |
+| **New dungeon, raid or boss** | Nothing by hand: `gen_areas.py` lists them from the tables (`INSTANCES` in `Areas.lua`) |
+| **A boss's kind** | `BOSS_KINDS["<boss name as the table writes it>"] = { "<kind>", ... }`. Not in the tables: from knowledge or from players' corrections |
 | **Creature kind the game has a type for** | `KIND_NAMES`, `KIND_WORDS`, and its type number in `KIND_IDS` |
 | **Creature kind with no type** (Trolls) | `KIND_NAMES`, `KIND_WORDS`, and `KIND_WITHIN` = its creature type, or `"any"` |
 | **New wording in tooltips** | Biome: `BIOME_WORDS` (with "areas") or `BIOME_PHRASES` (without). Creature: `VERSUS_WORDS` / `VERSUS_PHRASES` in `BiomeTrinkets.lua` |
@@ -52,4 +54,5 @@ Finding a new biome's AreaGroup: take an item whose text names it, look up its s
 - Item IDs, not names. Names in comments only; `(s)` marks a spell's name where the item's is unknown.
 - Place names in English, as the tables write them. `Areas.lua` covers other languages by ID.
 - Skip items and sets of other game modes that the client also carries: item IDs 2xxxxx, set IDs 16xx to 19xx.
-- `PLACE_KINDS` is judgement, not game data. Keep it to places nobody would argue about.
+- `PLACE_KINDS` and `BOSS_KINDS` are judgement, not game data. Leave out what is not known: an unset boss shows
+  a `?` in the settings, which is better than a wrong kind.
