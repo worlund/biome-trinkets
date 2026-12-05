@@ -31,7 +31,7 @@ All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
 | **Zone or dungeon in a biome** | Name into `BIOME_PLACES[<biome>]`. If the client calls it something else, `PLACE_ALIASES` |
 | **Biome item** | `BIOME_ITEMS[itemID] = { "<biome>", ... }` |
 | **Place item** | `PLACE_ITEMS[itemID] = { "<zone>", ... }` |
-| **Creature item** | Usually nothing: it is read from the tooltip. If not, `KIND_ITEMS[itemID] = { "<kind>" }` |
+| **Creature item** | Usually nothing: `gen_areas.py` lists it from the tables, and an item newer than the tables is read from its tooltip. To overrule both, `KIND_ITEMS[itemID] = { "<kind>" }` |
 | **Dungeon's enemy kind** | `PLACE_KINDS["<dungeon>"] = { "<kind>" }`. Only where the dungeon is plainly one kind |
 | **Creature kind the game has a type for** | `KIND_NAMES`, `KIND_WORDS`, and its type number in `KIND_IDS` |
 | **Creature kind with no type** (Trolls) | `KIND_NAMES`, `KIND_WORDS`, and `KIND_WITHIN` = its creature type, or `"any"` |

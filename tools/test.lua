@@ -25,6 +25,8 @@ local game = {
   bags = {},        -- list of item IDs in bag 0
   tooltips = {},    -- item ID -> list of lines
   names = {},
+  loading = {},     -- item ID -> true: the client does not have its text yet
+  requested = {},   -- item IDs the addon asked the client to load
   -- What this client calls some areas: a raid wing the English lists do not know, and two zones in German.
   areaNames = { [17179] = "Frozen Vault", [11] = "Sumpfland", [15] = "D\195\188stermarschen", [618] = "\208\151\208\184\208\188\208\189\208\184\208\181 \208\154\208\187\209\142\209\135\208\184" },
 }
@@ -109,7 +111,11 @@ C_Container = {
   GetContainerNumSlots = function(bag) return bag == 0 and #game.bags or 0 end,
   GetContainerItemID = function(_, slot) return game.bags[slot] end,
 }
-C_Item = { GetItemNameByID = function(id) return game.names[id] end, GetItemIconByID = function(id) return id end }
+C_Item = {
+  GetItemNameByID = function(id) return game.names[id] end, GetItemIconByID = function(id) return id end,
+  IsItemDataCachedByID = function(id) return not game.loading[id] end,
+  RequestLoadItemDataByID = function(id) game.requested[id] = true end,
+}
 UIParent, Minimap, GameTooltip = Widget(), Widget(), Widget()
 Minimap:SetSize(140, 140)
 STANDARD_TEXT_FONT = "Fonts/FRIZQT__.TTF"
@@ -591,6 +597,33 @@ Check("not against a Beast", Marked(list[3]), false)
 Target(nil)
 for slot = 1, 10 do game.worn[slot] = nil end
 Fire("PLAYER_EQUIPMENT_CHANGED")
+
+-- An item whose text the client has not loaded yet is read again when it arrives (2026-12-06).
+local LATE, HIDDEN, EMBLEM = 999030, 999031, 22268
+game.loading[LATE] = true
+game.tooltips[LATE] = { "Trinket" } -- only its first line so far
+menu.list = { LATE, EMBLEM }
+Go("Tanaris")
+Target({ "Dragonkin", 2, "normal" })
+menu:ShowItemMenu()
+Check("text not loaded yet: not marked", Marked(list[1]), false)
+Check("and the client was asked for it", game.requested[LATE], true)
+Check("an item listed from the game tables needs no tooltip at all (Draconic Infused Emblem)", Marked(list[2]), true)
+game.tooltips[LATE] = { "Trinket", "Equip: Spell damage is doubled against Dragonkin." }
+game.loading[LATE] = nil
+Fire("ITEM_DATA_LOAD_RESULT", 424242, true) -- an item nothing here ever asked about
+Check("another item's text arriving changes nothing", Marked(list[1]), false)
+Fire("ITEM_DATA_LOAD_RESULT", LATE, true)
+Check("its own text arriving: marked, without a redraw", Marked(list[1]), true)
+-- The same when the text is there but hidden (combat).
+game.tooltips[HIDDEN] = { "Trinket", SECRET }
+menu.list[1] = HIDDEN
+menu:ShowItemMenu()
+Check("text hidden: not marked", Marked(list[1]), false)
+game.tooltips[HIDDEN] = { "Trinket", "Equip: +30 Attack Power when fighting Dragonkin." }
+menu:ShowItemMenu()
+Check("readable later: recognised, the earlier 'no' was not kept", Marked(list[1]), true)
+Target(nil)
 
 -- The settings window ---------------------------------------------------------
 local function Click(widget, ...) widget.scripts.OnClick(widget, ...) end

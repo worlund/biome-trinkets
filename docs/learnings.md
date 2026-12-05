@@ -20,7 +20,7 @@ Client 1.60.1 (build 71309), interface 16001. Written 2026-12-05.
 | Target's creature type | **Hidden inside dungeons**, even out of combat. Expected readable outdoors |
 | Target's rank (elite, boss) | Readable inside dungeons |
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
-| Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText` |
+| Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText`. Incomplete until the item is loaded |
 | Line in every item tooltip | `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, fn)` |
 
 - Anything may come back as a **secret value**: no comparing, arithmetic, indexing or string methods on it.
@@ -72,6 +72,8 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Trap | Rule |
 |---|---|
 | Lists from guide sites | Use the game tables and `audit_db.py` |
+| A tooltip read once and remembered | An item still loading shows part of its text; a "no" from that hid a real bonus (seen in game). Keep an answer only when `C_Item.IsItemDataCachedByID` is true and no line was hidden; read again on `ITEM_DATA_LOAD_RESULT` |
+| Recognising known items from their tooltip at run time | `gen_areas.py` writes them into `Areas.lua` from the tables (`KNOWN_KIND_ITEMS`). The tooltip rule is for items the tables do not have yet |
 | A mark in one flat colour | It vanishes on an icon of that colour (pink border, pink icon: seen in game). Every style sits on a black backing |
 | Dotted or dashed borders for emphasis | Read as "selected" and turn to noise at icon size. Use the backing, brackets or the pulse |
 | "Troll" treated as a creature type | Kinds without a type go in `KIND_WITHIN`: name or place decides |
