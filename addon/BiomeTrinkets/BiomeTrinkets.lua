@@ -42,6 +42,7 @@ local function Defaults()
     minimap = { hide = false, minimapPos = 215 }, -- the names LibDBIcon uses
     places = {},           -- place key -> { name, biomes = { biome = on }, kinds = { kind = on } }
     items = {},            -- item ID   -> { name, biomes = { ... }, kinds = { ... } }
+    bosses = {},           -- boss key  -> { name, kinds = { ... } }
   }
 end
 
@@ -55,6 +56,10 @@ local kindHidden = false -- an enemy is targeted and nothing tells what it is
 local scanned = {}       -- item ID -> { biomes, kinds } read from its tooltip, or false
 local waiting = {}       -- item ID -> true: its text was not all there yet; read it again when it arrives
 local wornPieces = {}    -- armour set -> how many of its pieces you wear
+local instanceID         -- the map number of the dungeon or raid you are in
+local fightBoss          -- boss key: the fight under way, or the one you last wiped on
+local pickedBoss         -- boss key: the one you said you are about to fight
+local boss, bossHow      -- the boss in effect, and why: "target", "fight" or "picked"
 
 -- A value the client will not let addon code look at counts as missing.
 local function Plain(value)
@@ -108,6 +113,16 @@ end
 local kindOfWord = {} -- "undead" -> "undead", "beasts" -> "beast"
 for kind, words in pairs(ns.KIND_WORDS) do
   for _, word in ipairs(words) do kindOfWord[word] = kind end
+end
+
+local bossOf = {}          -- boss key -> { name, instance }
+local bossOfEncounter = {} -- encounter ID -> boss key
+for mapID, instance in pairs(ns.INSTANCES or {}) do
+  for _, entry in ipairs(instance.bosses) do
+    local key = Key(entry[1])
+    bossOf[key] = bossOf[key] or { name = entry[1], instance = mapID }
+    for index = 2, #entry do bossOfEncounter[entry[index]] = key end
+  end
 end
 
 local setOfItem = {} -- item ID -> the armour set it is a piece of
@@ -228,6 +243,10 @@ end
 -- What the built-in lists say. subject: "places" (id: a place key) or "items"
 -- (id: an item ID). field: "biomes" or "kinds".
 local function BaseSet(subject, id, field)
+  if subject == "bosses" then -- a boss has kinds only
+    local known = bossOf[id]
+    return SetOf(field == "kinds" and known and ns.BOSS_KINDS[known.name] or nil)
+  end
   if subject == "places" then
     return SetOf(field == "biomes" and placeBiomes[id] or placeKinds[id])
   end
@@ -288,7 +307,12 @@ local function ReadPlace()
     end
   end
   -- In the open world the instance is the continent, which is in no list.
-  if Plain((IsInInstance())) then add((GetInstanceInfo())) end
+  local inside = Plain((IsInInstance()))
+  if inside then add((GetInstanceInfo())) end
+  local map = inside and Plain((select(8, GetInstanceInfo()))) or nil
+  if map ~= instanceID then
+    instanceID, fightBoss, pickedBoss = map, nil, nil -- another place: no boss carries over
+  end
   add(GetRealZoneText())
   add(GetZoneText())
   add(GetSubZoneText())
@@ -339,12 +363,31 @@ end
 local function ReadTarget()
   local now, from = {}, {}
   local known, enemy = false, false
-  local placeSays = {}
-  for key in pairs(places) do
-    for kind in pairs(EffectiveSet("places", key, "kinds")) do placeSays[kind] = true end
-  end
+  local called = ""
   if Plain(UnitExists("target")) and Plain(UnitCanAttack("player", "target")) then
     enemy = true
+    called = Plain((UnitName("target")))
+    called = type(called) == "string" and called or ""
+  end
+
+  -- The boss in effect: the one targeted, where its name can be read; else the fight under way or the one you
+  -- last wiped on; else the one you picked in the settings.
+  local named = Key(called)
+  named = named and bossOf[named] and named or nil
+  boss = named or fightBoss or pickedBoss
+  bossHow = named and "target" or fightBoss and "fight" or pickedBoss and "picked" or nil
+
+  -- What stands in where the target's own kind cannot be read: the boss's kinds, else the place's.
+  local says, saidBy = {}, "place"
+  if boss and next(EffectiveSet("bosses", boss, "kinds")) then
+    says, saidBy = EffectiveSet("bosses", boss, "kinds"), "boss"
+  else
+    for key in pairs(places) do
+      for kind in pairs(EffectiveSet("places", key, "kinds")) do says[kind] = true end
+    end
+  end
+
+  if enemy then
     local name, id = UnitCreatureType("target")
     name, id = Plain(name), Plain(id)
     local kind
@@ -357,20 +400,19 @@ local function ReadTarget()
     end
     if kind then now[kind], from[kind] = true, "target" end
     if known then
-      local called = Plain((UnitName("target")))
-      called = type(called) == "string" and called:lower() or ""
+      local lower = called:lower()
       for narrow, wide in pairs(ns.KIND_WITHIN) do
         if wide == kind or wide == "any" then
           for _, word in ipairs(ns.KIND_WORDS[narrow]) do
-            if HasWord(called, word) then now[narrow], from[narrow] = true, "target" end
+            if HasWord(lower, word) then now[narrow], from[narrow] = true, "target" end
           end
-          if not now[narrow] and placeSays[narrow] then now[narrow], from[narrow] = true, "place" end
+          if not now[narrow] and says[narrow] then now[narrow], from[narrow] = true, saidBy end
         end
       end
     end
   end
   if not known then
-    for kind in pairs(placeSays) do now[kind], from[kind] = true, "place" end
+    for kind in pairs(says) do now[kind], from[kind] = true, saidBy end
   end
   kinds, kindSource = now, from
   kindHidden = enemy and not known and next(now) == nil
@@ -697,6 +739,25 @@ function ns.Seen() return seen end
 function ns.Now() return active, kinds, kindSource, kindHidden end
 function ns.Effective(subject, id, field) return EffectiveSet(subject, id, field) end
 
+-- The dungeon or raid you are in: its name and its bosses in the game's order, or nothing.
+function ns.Instance()
+  local instance = instanceID and ns.INSTANCES and ns.INSTANCES[instanceID]
+  if not instance then return nil end
+  local list = {}
+  for _, entry in ipairs(instance.bosses) do list[#list + 1] = { key = Key(entry[1]), name = entry[1] } end
+  return instance.name, list
+end
+
+-- The boss in effect and why ("target", "fight", "picked"), or nothing.
+function ns.Boss() return boss, bossHow end
+function ns.BossName(key) return bossOf[key] and bossOf[key].name end
+
+-- Says which boss you are about to fight; the same one again takes that back.
+function ns.PickBoss(key)
+  pickedBoss = (key ~= pickedBoss and bossOf[key]) and key or nil
+  Refresh()
+end
+
 function ns.Restyle()
   for _, mark in ipairs(marks) do Style(mark) end
 end
@@ -734,6 +795,7 @@ function ns.CountOwn()
   local count = 0
   for _ in pairs(db.places) do count = count + 1 end
   for _ in pairs(db.items) do count = count + 1 end
+  for _ in pairs(db.bosses) do count = count + 1 end
   return count
 end
 
@@ -742,7 +804,8 @@ function ns.Summary()
   local here, biomes = {}, NamesOf(Members(active, ns.BIOME_NAMES), ns.BIOME_NAMES)
   for _, place in ipairs(seen) do here[#here + 1] = place.name end
   table.sort(here)
-  local SAID = { target = " (your target)", place = " (most of this place)" }
+  local SAID = { target = " (your target)", place = " (most of this place)",
+    boss = boss and (" (boss: " .. bossOf[boss].name .. ")") or "" }
   local members, enemies, mixed = Members(kinds, ns.KIND_NAMES), {}, false
   for _, kind in ipairs(members) do
     if kindSource[kind] ~= kindSource[members[1]] then mixed = true end
@@ -782,7 +845,8 @@ local function TooltipLine(tooltip, data)
   if onTarget ~= nil then
     local why
     if onTarget then
-      why = said == "target" and "active on your target" or "active (most of this place)"
+      why = said == "target" and "active on your target"
+        or said == "boss" and ("active (boss: " .. bossOf[boss].name .. ")") or "active (most of this place)"
     else
       why = kindHidden and "the game hides what your target is here" or "not active now"
     end
@@ -834,6 +898,10 @@ local function Status()
   print(TITLE .. "you are in " .. here)
   print("  biomes: " .. biomes)
   if fighting then print("  enemies: " .. fighting) end
+  if boss then
+    local how = { target = "your target", fight = "this fight", picked = "picked by you" }
+    print("  boss: " .. bossOf[boss].name .. " (" .. how[bossHow] .. ")")
+  end
   local any = false
   for _, itemID in ipairs(OwnedItems()) do
     local works = Works(itemID)
@@ -878,6 +946,7 @@ local function TargetInfo()
       print(("  tooltip line %d: %s"):format(index, (issecretvalue and issecretvalue(line)) and show(line) or show(line.leftText)))
     end
   end)
+  print("  name: " .. show((UnitName("target")))) -- a boss is known by it where it can be read
 end
 
 SLASH_BIOMETRINKETS1 = "/biome"
@@ -898,7 +967,7 @@ SlashCmdList.BIOMETRINKETS = function(message)
     if ns.ApplyMinimap then ns.ApplyMinimap() end
     Refresh()
   elseif command == "reset" then
-    db.places, db.items = {}, {}
+    db.places, db.items, db.bosses = {}, {}, {}
     print(TITLE .. "your own mappings are gone; the built-in lists are back in use")
     Refresh()
   elseif command == "" then
@@ -915,7 +984,7 @@ end
 -------------------------------------------------------------------------------
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
-events:SetScript("OnEvent", function(self, event, name)
+events:SetScript("OnEvent", function(self, event, name, ...)
   if event == "ADDON_LOADED" then
     if name ~= ADDON then return end
     BiomeTrinketsDB = type(BiomeTrinketsDB) == "table" and BiomeTrinketsDB or {}
@@ -931,13 +1000,22 @@ events:SetScript("OnEvent", function(self, event, name)
     self:UnregisterEvent("ADDON_LOADED")
     for _, other in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
       "ZONE_CHANGED_NEW_AREA", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED",
-      "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }) do
-      self:RegisterEvent(other)
+      "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "ENCOUNTER_START", "ENCOUNTER_END" }) do
+      pcall(self.RegisterEvent, self, other) -- an event this client does not have must not stop the rest
     end
     return
   end
   -- PLAYER_REGEN_ENABLED: marks that had to wait for the end of combat, and a
   -- target whose kind was hidden during it.
+  if event == "ENCOUNTER_START" then
+    fightBoss = bossOfEncounter[Plain(name)] -- name: here the encounter's number
+  elseif event == "ENCOUNTER_END" then
+    local _, _, _, success = ...
+    if Plain(success) == 1 then -- dead: nothing to prepare for. After a wipe the boss stays, for the next try.
+      if pickedBoss == fightBoss or pickedBoss == bossOfEncounter[Plain(name)] then pickedBoss = nil end
+      fightBoss = nil
+    end
+  end
   if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
     -- These arrive for every item anything asks about: only one we are waiting for matters.
     if not waiting[Plain(name)] then return end

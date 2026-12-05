@@ -103,7 +103,9 @@ function GetZoneText() return game.zone end
 function GetSubZoneText() return game.subzone end
 function GetMinimapZoneText() return game.subzone end
 function IsInInstance() return game.instance ~= nil, game.instance and "party" or "none" end
-function GetInstanceInfo() return game.instance or "Eastern Kingdoms", game.instance and "party" or "none" end
+function GetInstanceInfo()
+  return game.instance or "Eastern Kingdoms", game.instance and "party" or "none", 1, "", 5, 0, false, game.instanceMap or 0
+end
 function InCombatLockdown() return game.combat end
 C_Map = { GetAreaInfo = function(areaID) return game.areaNames[areaID] end }
 function GetInventoryItemID(_, slot) return game.worn[slot] end
@@ -194,8 +196,8 @@ local function Marked(button)
   local mark = rawget(button, "BiomeTrinketsMark")
   return mark ~= nil and mark.shown == true
 end
-local function Go(zone, subzone, instance)
-  game.zone, game.subzone, game.instance = zone, subzone or "", instance
+local function Go(zone, subzone, instance, map)
+  game.zone, game.subzone, game.instance, game.instanceMap = zone, subzone or "", instance, map
   Fire("ZONE_CHANGED_NEW_AREA")
 end
 
@@ -214,6 +216,16 @@ for alias, place in pairs(ns.PLACE_ALIASES) do
     for _, name in ipairs(list) do if name == place then known = true end end
   end
   Check("alias " .. alias .. " points at a listed place", known, true)
+end
+
+-- Every boss given a kind is a boss the game's table has, and every kind is one the addon knows.
+local tableBosses = {}
+for _, instance in pairs(ns.INSTANCES) do
+  for _, entry in ipairs(instance.bosses) do tableBosses[entry[1]] = true end
+end
+for name, list in pairs(ns.BOSS_KINDS) do
+  Check("boss " .. name .. " is in the game's table", tableBosses[name], true)
+  for _, kind in ipairs(list) do Check(name .. "'s kind " .. kind .. " is known", ns.KIND_NAMES[kind] ~= nil, true) end
 end
 
 -- Login.
@@ -625,6 +637,38 @@ menu:ShowItemMenu()
 Check("readable later: recognised, the earlier 'no' was not kept", Marked(list[1]), true)
 Target(nil)
 
+-- Bosses: inside a dungeon the game hides what an enemy is, so each boss has kinds of its own (2026-12-06).
+menu.list = { CANNON, EMBLEM, ESSENCE } -- against Undead, Dragonkin, Trolls
+Go("Sunken Temple", "", "Sunken Temple", 109)
+menu:ShowItemMenu()
+Check("Sunken Temple, no boss known: no creature item marked", Marked(list[1]) or Marked(list[2]) or Marked(list[3]), false)
+Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
+Check("the fight with Hazzas starts: the Dragonkin item is marked", Marked(list[2]), true)
+Check("its tooltip names the boss", Tooltip(EMBLEM)[1].text, "Bonus against Dragonkin: active (boss: Hazzas)")
+Check("the Troll item is not", Marked(list[3]), false)
+Fire("ENCOUNTER_END", 3585, "Hazzas", 1, 5, 0)
+Check("a wipe: still marked, for the next try", Marked(list[2]), true)
+Fire("ENCOUNTER_END", 3585, "Hazzas", 1, 5, 1)
+Check("the boss dies: no longer marked", Marked(list[2]), false)
+Fire("ENCOUNTER_START", 490, "Morphaz", 1, 5)
+Check("the same boss under another game mode's encounter number", Marked(list[2]), true)
+Fire("ENCOUNTER_START", 999999, "Somebody New", 1, 5)
+Check("an encounter no list knows: nothing claimed", Marked(list[2]), false)
+-- Where a target's name can be read, targeting the boss is enough.
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, "Jammal'an the Prophet" })
+Check("a boss targeted by name: its kinds (a Troll)", Marked(list[3]), true)
+Check("and nobody else's", Marked(list[2]), false)
+printed = {}
+SlashCmdList.BIOMETRINKETS("")
+Check("status: the enemies come from the boss", printed[3], "  enemies: Humanoids, Trolls (boss: Jammal'an the Prophet)")
+Check("status: the boss and why", printed[4], "  boss: Jammal'an the Prophet (your target)")
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("name hidden too: nothing claimed", Marked(list[3]), false)
+Target(nil)
+Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
+Go("Wetlands")
+Check("leaving the dungeon forgets the boss", Marked(list[2]), false)
+
 -- The settings window ---------------------------------------------------------
 local function Click(widget, ...) widget.scripts.OnClick(widget, ...) end
 local db = BiomeTrinketsDB
@@ -777,6 +821,66 @@ SlashCmdList.BIOMETRINKETS("reset")
 Check("reset: places", next(db.places), nil)
 Check("reset: items", next(db.items), nil)
 Check("the window follows", panel.note.text, "Built-in lists in use")
+
+-- The Bosses tab: click the boss you are about to fight; fix its kind where it is wrong or not set.
+menu.list = { CANNON, EMBLEM, ESSENCE }
+Go("Sunken Temple", "", "Sunken Temple", 109)
+menu:ShowItemMenu()
+Click(panel.tabs.bosses)
+local function BossChip(name)
+  for _, chip in ipairs(panel.bossChips) do
+    if chip.shown and chip.label:gsub(" %?$", "") == name then return chip end
+  end
+end
+Check("the tab lists this dungeon's bosses", BossChip("Hazzas") ~= nil and BossChip("Jammal'an the Prophet") ~= nil, true)
+Check("a boss nobody has set a kind for carries a ?", BossChip("Atal'alarion").label, "Atal'alarion ?")
+Check("one with a kind does not", BossChip("Hazzas").label, "Hazzas")
+Check("the biome chips make way for the list", panel.biomes.marsh.shown, false)
+Check("nothing picked yet: no kind lit", panel.kinds.dragonkin.on, false)
+Click(BossChip("Hazzas"))
+Check("picked: its chip is lit", BossChip("Hazzas").on, true)
+Check("picked: its kind is lit", panel.kinds.dragonkin.on, true)
+Check("picked: the Dragonkin item is marked before any fight", Marked(list[2]), true)
+Check("the window says what holds", panel.name.text:find("picked", 1, true) ~= nil, true)
+-- A boss with no kind set: set it by hand.
+Click(BossChip("Atal'alarion"))
+Check("an unset boss picked: nothing marked", Marked(list[1]) or Marked(list[2]) or Marked(list[3]), false)
+Click(panel.kinds.undead)
+Check("its kind set by hand: saved under the boss", db.bosses.atalalarion.kinds.undead, true)
+Check("and the Undead item is marked", Marked(list[1]), true)
+Check("its chip loses the ? and gains the *", BossChip("Atal'alarion").text.text, "Atal'alarion *")
+-- A boss whose built-in kind is wrong: take it off.
+Click(BossChip("Hazzas"))
+Click(panel.kinds.dragonkin)
+Check("a built-in kind taken off a boss", db.bosses.hazzas.kinds.dragonkin, false)
+Check("the Dragonkin item is no longer marked", Marked(list[2]), false)
+Click(panel.reset)
+Check("reset: the built-in kind is back", Marked(list[2]), true)
+Click(BossChip("Hazzas"))
+Check("clicking the picked boss again takes the pick back", Marked(list[2]), false)
+-- A fight overrules the pick, and a kill clears it.
+Click(BossChip("Atal'alarion"))
+Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
+Check("the fight under way wins over the pick", BossChip("Hazzas").on and not BossChip("Atal'alarion").on, true)
+Fire("ENCOUNTER_END", 3585, "Hazzas", 1, 5, 1)
+Check("after the kill the pick holds again", BossChip("Atal'alarion").on, true)
+Fire("ENCOUNTER_START", 3582, "Atal'alarion", 1, 5)
+Fire("ENCOUNTER_END", 3582, "Atal'alarion", 1, 5, 1)
+Check("killing the picked boss clears the pick", BossChip("Atal'alarion").on, false)
+local tall = panel.height
+Go("Onyxia's Lair", "", "Onyxia's Lair", 249)
+Check("another instance: its own list", BossChip("Onyxia") ~= nil and BossChip("Hazzas") == nil, true)
+Click(BossChip("Onyxia"))
+Check("a chip reused from the last dungeon picks its new boss", panel.name.text:find("Onyxia", 1, true) ~= nil, true)
+Click(BossChip("Onyxia"))
+Check("a shorter list makes a shorter window", panel.height < tall, true)
+Go("Wetlands")
+Check("outside: the window says there is no list", panel.name.text, "No boss list for this place")
+Click(panel.tabs.places)
+Check("back on the place tab the biome chips return", panel.biomes.marsh.shown, true)
+SlashCmdList.BIOMETRINKETS("reset")
+Check("/biome reset drops the boss mappings too", next(db.bosses), nil)
+Go("Scholomance", "", "Scholomance") -- where the checks below expect to be
 
 -- The minimap button (our own: no LibDBIcon here).
 local mini = LibDBIcon10_BiomeTrinkets
