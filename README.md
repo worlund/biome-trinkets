@@ -35,6 +35,11 @@ style has a black backing so it shows on any icon.
 Own mappings: open the settings, pick **This place** or **An item**, click the biomes or enemy kinds that apply.
 A chip with `*` is one you changed.
 
+Bosses: inside a dungeon or raid the game hides what kind of creature your target is. The **Bosses** tab lists
+that dungeon's bosses: click the one you are about to fight and the items for its kind are marked. Once a
+fight starts the addon knows the boss by itself, and keeps it after a wipe. A `?` marks a boss whose kind
+is not set yet: click it, then click its kind.
+
 ## Project
 
 | Path | What |

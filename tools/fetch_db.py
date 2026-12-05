@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 
 BUILD = "1.60.1.71309"
-TABLES = ["AreaGroupMember", "AreaTable", "CreatureType", "Item", "ItemEffect", "ItemSet", "ItemSetSpell", "ItemSparse",
+TABLES = ["AreaGroupMember", "AreaTable", "CreatureType", "DungeonEncounter", "Item", "Map", "ItemEffect", "ItemSet", "ItemSetSpell", "ItemSparse",
           "ItemXItemEffect", "Spell", "SpellCastingRequirements", "SpellEffect", "SpellName"]
 
 

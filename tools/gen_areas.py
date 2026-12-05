@@ -17,6 +17,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "addon" / "BiomeTrinkets"
 
 
+def lua_string(text):
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def main() -> int:
     game = GameData(sys.argv[1])
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
@@ -64,10 +68,37 @@ def main() -> int:
             kind_items += 1
             quoted = ", ".join(f'"{k}"' for k in kinds)
             out.append(f"  [{item_id}] = {{ {quoted} }},")
+    out += ["}", ""]
+
+    # Every boss of every dungeon and raid, from the encounter table. The map number is what GetInstanceInfo
+    # returns; the numbers after a boss's name are its encounter IDs (ENCOUNTER_START). A boss the table has
+    # more than once (another game mode's version of the dungeon) is one entry with every ID.
+    maps = {int(r["ID"]): r for r in game.rows("Map")}
+    by_map = {}
+    for r in game.rows("DungeonEncounter"):
+        by_map.setdefault(int(r["MapID"]), []).append(r)
+    out += ["-- The bosses of each dungeon and raid, in the game's order: map number -> name, { boss name, encounter IDs }.",
+            "ns.INSTANCES = {"]
+    boss_count = 0
+    for map_id in sorted(by_map):
+        row = maps.get(map_id)
+        if not row or row["InstanceType"] not in ("1", "2") or "Test" in row["MapName_lang"] + row["Directory"]:
+            continue  # not a dungeon or raid, or a test map
+        bosses = {}
+        for r in sorted(by_map[map_id], key=lambda r: (int(r["OrderIndex"]), int(r["ID"]))):
+            if "Test" not in r["Name_lang"]:
+                bosses.setdefault(r["Name_lang"], []).append(int(r["ID"]))
+        if not bosses:
+            continue
+        out.append(f'  [{map_id}] = {{ name = {lua_string(row["MapName_lang"])}, bosses = {{')
+        for name, ids in bosses.items():
+            out.append(f'    {{ {lua_string(name)}, {", ".join(map(str, sorted(ids)))} }},')
+            boss_count += 1
+        out.append("  } },")
     out += ["}", "", "return ns", ""]
     (ADDON / "Areas.lua").write_text("\n".join(out), encoding="utf-8", newline="\n")
     print(f"Areas.lua written: {sum(len(set(game.groups[g])) for g in BIOME_GROUPS)} biome areas, "
-          f"{len(place_items) - len(missing)} place items, {kind_items} creature-kind items")
+          f"{len(place_items) - len(missing)} place items, {kind_items} creature-kind items, {boss_count} bosses")
     if missing:
         print("place items whose spells need no area group in the tables (names in Data.lua only):", missing)
     return 0
