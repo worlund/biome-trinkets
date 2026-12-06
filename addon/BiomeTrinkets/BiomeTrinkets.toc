@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Biome Trinkets
-## Notes: Marks the trinkets and other items that are stronger in the area you are in or against what you are fighting, in Forever Trinket Menu and in item tooltips. /biome shows what it sees, /biome config opens the settings.
+## Notes: Marks the trinkets and other items that are stronger in the area you are in or against what you are fighting, in Forever Trinket Menu and in item tooltips. Setups and a next-boss card say what to wear. /biome shows what it sees, /biome config opens the settings.
 ## Version: 1.6.0
 ## Category: Inventory
 ## X-Flavor: Forever
@@ -14,3 +14,4 @@ Data.lua
 Areas.lua
 BiomeTrinkets.lua
 Options.lua
+Setups.lua

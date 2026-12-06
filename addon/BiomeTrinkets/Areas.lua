@@ -114,7 +114,7 @@ ns.KNOWN_KIND_ITEMS = {
   [289302] = { "dragonkin" },
 }
 
--- The bosses of each dungeon and raid, in the game's order: map number -> name, { boss name, encounter IDs }.
+-- The bosses of each dungeon and raid, in the game's order: map number -> name, raid or not, { boss name, encounter IDs }.
 ns.INSTANCES = {
   [33] = { name = "Shadowfang Keep", bosses = {
     { "Rethilgore", 2748 },
@@ -271,7 +271,7 @@ ns.INSTANCES = {
     { "Princess Moira Bronzebeard", 2789 },
     { "Emperor Dagran Thaurissan", 2790 },
   } },
-  [249] = { name = "Onyxia's Lair", bosses = {
+  [249] = { name = "Onyxia's Lair", raid = true, bosses = {
     { "Onyxia", 1084 },
   } },
   [289] = { name = "Scholomance", bosses = {
@@ -290,7 +290,7 @@ ns.INSTANCES = {
     { "Lady Illucia Barov", 2806 },
     { "Darkmaster Gandling", 2801 },
   } },
-  [309] = { name = "Zul'Gurub", bosses = {
+  [309] = { name = "Zul'Gurub", raid = true, bosses = {
     { "High Priestess Jeklik", 785 },
     { "High Priest Venoxis", 784 },
     { "High Priestess Mar'li", 786 },
@@ -339,7 +339,7 @@ ns.INSTANCES = {
     { "Jergosh the Invoker", 2734 },
     { "Bazzalan", 2735 },
   } },
-  [409] = { name = "Molten Core", bosses = {
+  [409] = { name = "Molten Core", raid = true, bosses = {
     { "Lucifron", 663 },
     { "Magmadar", 664 },
     { "Gehennas", 665 },
@@ -373,7 +373,7 @@ ns.INSTANCES = {
     { "Lord Hel'nurath", 2793 },
     { "Tsu'zee", 2794 },
   } },
-  [469] = { name = "Blackwing Lair", bosses = {
+  [469] = { name = "Blackwing Lair", raid = true, bosses = {
     { "Razorgore the Untamed", 610 },
     { "Vaelastrasz the Corrupt", 611 },
     { "Broodlord Lashlayer", 612 },
@@ -383,7 +383,7 @@ ns.INSTANCES = {
     { "Chromaggus", 616 },
     { "Nefarian", 617 },
   } },
-  [509] = { name = "Ruins of Ahn'Qiraj", bosses = {
+  [509] = { name = "Ruins of Ahn'Qiraj", raid = true, bosses = {
     { "Kurinnaxx", 718 },
     { "General Rajaxx", 719 },
     { "Moam", 720 },
@@ -391,7 +391,7 @@ ns.INSTANCES = {
     { "Ayamiss the Hunter", 722 },
     { "Ossirian the Unscarred", 723 },
   } },
-  [531] = { name = "Ahn'Qiraj Temple", bosses = {
+  [531] = { name = "Ahn'Qiraj Temple", raid = true, bosses = {
     { "The Prophet Skeram", 709 },
     { "Silithid Royalty", 710 },
     { "Battleguard Sartura", 711 },
@@ -402,7 +402,7 @@ ns.INSTANCES = {
     { "Ouro", 716 },
     { "C'thun", 717 },
   } },
-  [533] = { name = "Naxxramas", bosses = {
+  [533] = { name = "Naxxramas", raid = true, bosses = {
     { "Anub'Rekhan", 1107 },
     { "Grand Widow Faerlina", 1110 },
     { "Maexxna", 1116 },
@@ -428,22 +428,22 @@ ns.INSTANCES = {
     { "Hellscream's Phantom", 3031 },
     { "Azgaloth", 3080 },
   } },
-  [2789] = { name = "The Tainted Scar", bosses = {
+  [2789] = { name = "The Tainted Scar", raid = true, bosses = {
     { "Lord Kazzak", 3026 },
   } },
-  [2791] = { name = "Storm Cliffs", bosses = {
+  [2791] = { name = "Storm Cliffs", raid = true, bosses = {
     { "Azuregos", 3027 },
   } },
-  [2804] = { name = "The Crystal Vale", bosses = {
+  [2804] = { name = "The Crystal Vale", raid = true, bosses = {
     { "Prince Thunderaan", 3079 },
   } },
-  [2832] = { name = "Nightmare Grove", bosses = {
+  [2832] = { name = "Nightmare Grove", raid = true, bosses = {
     { "Emeriss", 3111 },
     { "Lethon", 3112 },
     { "Taerar", 3113 },
     { "Ysondre", 3114 },
   } },
-  [2856] = { name = "Scarlet Enclave", bosses = {
+  [2856] = { name = "Scarlet Enclave", raid = true, bosses = {
     { "Balnazzar", 3185 },
     { "Beatrix", 3187 },
     { "Beastmaster", 3196 },

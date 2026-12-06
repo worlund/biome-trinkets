@@ -15,7 +15,7 @@ def run(with_menu: bool) -> int:
     lua = lua51.LuaRuntime(unpack_returned_tuples=True, encoding=None)
     load = lua.eval("function(src, name) return assert(loadstring(src, name)) end")
     test = (ROOT / "tools" / "test.lua").read_bytes()
-    files = [(ADDON / name).read_bytes() for name in ("Data.lua", "Areas.lua", "BiomeTrinkets.lua", "Options.lua")]
+    files = [(ADDON / name).read_bytes() for name in ("Data.lua", "Areas.lua", "BiomeTrinkets.lua", "Options.lua", "Setups.lua")]
     return load(test, b"@test.lua")(*files, with_menu)
 
 
