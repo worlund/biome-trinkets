@@ -1060,50 +1060,130 @@ Click(card.wear)
 Check("one click puts it on, in a slot that holds nothing wanted", equipped[1], ESSENCE .. ">13")
 Check("now on: the Wear chip goes", card.wear.shown, false)
 
--- A setup: two trinkets and what they are for.
+-- The Setups window: a plan for the dungeon, read off the data.
 SlashCmdList.BIOMETRINKETS("setups")
 local window = BiomeTrinketsSetups
-Check("/biome setups opens the window, with a first setup to fill in", window.shown and #setups.list, 1)
-Check("nothing ticked: no suggestion", window.suggestions[1].shown, false)
-Click(window.kinds.troll)
-Check("a kind ticked on the setup", setups.list[1].kinds.troll, true)
-Check("your trinkets with a bonus there are offered", window.suggestions[1].itemID, ESSENCE)
-Click(window.suggestions[1], "LeftButton")
-Check("a click puts one in the setup", setups.list[1].t1, ESSENCE)
-game.cursor = CANNON
-Click(window.slots[2], "LeftButton")
-Check("a trinket dropped on the other square", setups.list[1].t2 == CANNON and game.cursor == nil, true)
-window.name.text = "Trolls"
-window.name.scripts.OnEnterPressed(window.name)
-Check("named", setups.list[1].name, "Trolls")
-Check("its chip carries the name", window.tabs[1].text.text, "Trolls")
-Check("the card offers the setup for the Troll boss", card.setup.text, "Trolls")
-Check("with both its trinkets", card.items[1].itemID == ESSENCE and card.items[2].itemID == CANNON, true)
-Click(card.wear)
-Check("wear: the one already on stays, the other goes in the slot left", equipped[#equipped], CANNON .. ">14")
-Check("and nothing is put on twice", #equipped, 2)
-Check("worn in either slot counts as on", card.setup.text:find("on", 1, true) ~= nil and not card.wear.shown, true)
-
--- Which setup fits: one assigned to the boss, over one for its kind.
-Click(window.add)
-Check("a second setup", #setups.list, 2)
-local function WindowBoss(name)
-  for _, chip in ipairs(window.bossChips) do
-    if chip.shown and chip.label == name then return chip end
+local function Row(name)
+  for _, row in ipairs(window.rows) do
+    if row.shown and row.name.text == name then return row end
   end
 end
-Check("the window lists the dungeon's bosses", WindowBoss("War Master Voone") ~= nil, true)
-Click(WindowBoss("Shadow Hunter Vosh'gajin"))
-Check("the boss is assigned to the setup", setups.list[2].bosses.shadowhuntervoshgajin, true)
-Check("assigning a boss offers what is good against it", window.suggestions[1].itemID, ESSENCE)
-Check("an empty setup does not stand in the way of a filled one", card.setup.text:find("Trolls", 1, true) ~= nil, true)
-game.cursor = EYE
-Click(window.slots[1], "LeftButton")
-Check("filled: the setup assigned to the boss wins over the one for its kind", card.items[1].itemID, EYE)
-Click(window.slots[1], "RightButton")
-Check("a right-click empties the square", setups.list[2].t1, nil)
-Click(window.delete)
-Check("deleted", #setups.list, 1)
+do
+  local VOSH = "Shadow Hunter Vosh'gajin"
+  Check("/biome setups opens the window, and makes no setup for you", window.shown and #setups.list, 0)
+  Check("no setup: it says what you get without one", window.empty.shown and not window.body.shown, true)
+  Check("it is on the dungeon you are in", window.instance.text.text, "Blackrock Spire   (change)")
+  Check("and names its biomes", window.place.text, "Cavernous or Underground, Stronghold or City, Volcanic")
+  Check("a row a boss, in the game's order", window.rows[1].name.text == "Highlord Omokk" and window.rows[14].name.text == "Lord Valthalak", true)
+  Check("and no row more", window.rows[15], nil)
+  Check("each says what the boss is", Row(VOSH).kind.text, "Humanoids, Trolls")
+  Check("or that the data does not say", Row("Lord Valthalak").kind.text, "?")
+  Check("a dead boss is dimmed", window.rows[1].alpha == 0.35 and Row(VOSH).alpha == 1, true)
+  Check("your trinket with a bonus against a boss is on its row", Row(VOSH).items[1].itemID == ESSENCE and Row(VOSH).items[1].shown, true)
+  Check("as a suggestion", Row(VOSH).wears.text, "suggested")
+  Check("one trinket: one square", Row(VOSH).items[2].shown, false)
+  Check("nothing of yours against a boss: an empty row", Row("Mother Smolderweb").wears.text == "-" and not Row("Mother Smolderweb").items[1].shown, true)
+  Check("the chips for kinds and biomes are out of sight", window.rules.shown, false)
+
+  -- One click turns what is suggested into setups.
+  Check("a chip offers to save what is suggested, and counts the bosses", window.make.shown and window.make.text.text, "Save the suggested as setups (4)")
+  Click(window.make)
+  Check("a setup a kind, not a setup a boss", #setups.list, 2)
+  Check("named after the kind", setups.list[1].name == "Trolls" and setups.list[2].name == "Dragonkin", true)
+  Check("holding your trinket against it", setups.list[1].t1 == ESSENCE and setups.list[2].t1 == EMBLEM, true)
+  Check("for the kind the trinket and the boss share", setups.list[1].kinds.troll == true and setups.list[1].kinds.humanoid == nil, true)
+  Check("with no boss tied", next(setups.list[1].bosses), nil)
+  Check("every boss of the kind goes by it", Row("War Master Voone").wears.text, "Trolls")
+  Check("nothing is left to save: the chip goes", window.make.shown, false)
+  Click(window.make)
+  Check("a second click makes nothing more", #setups.list, 2)
+  Check("and ties no boss", next(setups.list[1].bosses) == nil and next(setups.list[2].bosses) == nil, true)
+  Check("the setup in view lights the rows that go by it", Row("General Drakkisath").fill.shown == true and Row(VOSH).fill.shown == false, true)
+  Check("what it is for, in a line", window.what.text, "Against Dragonkin")
+  window.name.text = "Dragons"
+  window.name.scripts.OnEnterPressed(window.name)
+  Check("named", setups.list[2].name, "Dragons")
+  Check("its chip carries the name", window.tabs[2].text.text, "Dragons")
+  Check("and so do its rows", Row("General Drakkisath").wears.text, "Dragons")
+
+  -- The two trinkets of a setup.
+  Click(window.tabs[1])
+  Check("a click on a setup's chip brings it into view", window.tabs[1].on and window.slots[1].itemID == ESSENCE, true)
+  game.cursor = CANNON
+  Click(window.slots[2], "LeftButton")
+  Check("a trinket dropped on the other square", setups.list[1].t2 == CANNON and game.cursor == nil, true)
+  Check("the card offers the setup for the Troll boss", card.setup.text, "Trolls")
+  Check("with both its trinkets", card.items[1].itemID == ESSENCE and card.items[2].itemID == CANNON, true)
+  Click(card.wear)
+  Check("wear: the one already on stays, the other goes in the slot left", equipped[#equipped], CANNON .. ">14")
+  Check("and nothing is put on twice", #equipped, 2)
+  Check("worn in either slot counts as on", card.setup.text:find("on", 1, true) ~= nil and not card.wear.shown, true)
+  Click(window.slots[1], "LeftButton")
+  local trinkets = BiomeTrinketsTrinketList
+  Check("a click on a square opens your trinkets", trinkets.shown, true)
+  Check("those with a bonus in this dungeon first", trinkets.buttons[1].itemID == ESSENCE and trinkets.buttons[2].itemID == EMBLEM, true)
+  Check("the rest after them, dimmed", trinkets.buttons[3].itemID == CANNON and trinkets.buttons[3].alpha == 0.4 and trinkets.buttons[2].alpha == 1, true)
+  Check("each once", trinkets.buttons[4].itemID == EYE and trinkets.buttons[5] == nil, true)
+  Click(trinkets.buttons[3], "LeftButton")
+  Check("one picked that is in the other square changes places with it", setups.list[1].t1 == CANNON and setups.list[1].t2 == ESSENCE, true)
+  Check("picked: the list closes", trinkets.shown, false)
+  Click(window.slots[2], "LeftButton")
+  Check("it opens for the other square too", trinkets.shown and trinkets.slot, 2)
+  Click(window.slots[2], "LeftButton")
+  Check("and a second click on the square closes it", trinkets.shown, false)
+  local HELM, instant = 999040, C_Item.GetItemInfoInstant
+  C_Item.GetItemInfoInstant = function(id)
+    if id == HELM then return id, "Armor", "Plate", "INVTYPE_HEAD" end
+    return instant(id)
+  end
+  game.cursor, printed = HELM, {}
+  Click(window.slots[2], "LeftButton")
+  Check("what is no trinket does not go in", setups.list[1].t2 == ESSENCE and printed[1]:find("trinkets only", 1, true) ~= nil, true)
+  C_Item.GetItemInfoInstant, game.cursor = instant, nil
+
+  -- A boss tied to a setup: worn there whatever the boss is. One boss, one tie.
+  Click(window.add)
+  Check("+ New: an empty setup, in view", #setups.list == 3 and window.tabs[3].on, true)
+  Check("for nothing yet, and it says so", window.what.text, "For nothing yet: click a boss above")
+  Click(Row(VOSH))
+  Check("a click on a boss ties the setup in view to it", setups.list[3].bosses.shadowhuntervoshgajin, true)
+  Check("its row is marked", Row(VOSH).bar.shown == true and Row("War Master Voone").bar.shown == false, true)
+  Check("an empty setup does not stand in the way of a filled one", Row(VOSH).wears.text == "Trolls" and card.setup.text:find("Trolls", 1, true) ~= nil, true)
+  game.cursor = EYE
+  Click(window.slots[1], "LeftButton")
+  Check("filled: the setup tied to the boss wins over the one for its kind", card.items[1].itemID, EYE)
+  Check("its row says so, with a star", Row(VOSH).wears.text, "Setup 3 *")
+  Check("and the line under the name", window.what.text, "Tied to 1 boss")
+  Click(window.tabs[1])
+  Check("the mark is the tie of the setup in view only", Row(VOSH).bar.shown, false)
+  Click(Row(VOSH))
+  Check("tied to another setup: the first lets go", setups.list[1].bosses.shadowhuntervoshgajin == true and setups.list[3].bosses.shadowhuntervoshgajin == nil, true)
+  Click(Row(VOSH))
+  Check("a second click lets go", setups.list[1].bosses.shadowhuntervoshgajin, nil)
+  Click(Row(VOSH).items[1], "LeftButton")
+  Check("a click on the trinkets of a row counts as one on the row", setups.list[1].bosses.shadowhuntervoshgajin, true)
+  Click(Row(VOSH))
+  Click(window.tabs[3])
+  Click(window.slots[1], "RightButton")
+  Check("a right-click empties the square", setups.list[3].t1, nil)
+  Click(window.delete)
+  Check("deleted", #setups.list, 2)
+
+  -- Advanced: the kinds and biomes of a setup, by hand.
+  Click(window.tabs[1])
+  Click(window.advanced)
+  Check("Advanced opens the chips, lit as the setup has them", window.rules.shown and window.kinds.troll.on and not window.kinds.undead.on, true)
+  Click(window.kinds.undead)
+  Check("a kind lit by hand", setups.list[1].kinds.undead, true)
+  Check("the line follows", window.what.text, "Against Undead, Trolls")
+  Click(window.kinds.undead)
+  Click(window.biomes.marsh)
+  Check("a biome lit by hand", window.what.text, "Against Trolls, in Marsh and Swamp")
+  Click(window.biomes.marsh)
+  Check("and put out again", next(setups.list[1].biomes), nil)
+  Click(window.advanced)
+  Check("a second click puts the chips away", window.rules.shown, false)
+end
 
 -- Bosses are not always done in order: the next is counted from the last kill, and skips the dead.
 Fire("ENCOUNTER_END", 270, "Mother Smolderweb", 1, 5, 1)
@@ -1171,40 +1251,108 @@ Go("Wetlands")
 Check("/biome card turns it off", card.shown, false)
 SlashCmdList.BIOMETRINKETS("card")
 Check("and on again", card.shown, true)
--- Any dungeon or raid can be picked in the Setups window, from anywhere.
-Go("Tanaris")
-Click(window.tabs[1])
-Check("outside a dungeon the window asks which one", window.instance.text.text, "Pick a dungeon or raid")
-Check("and lists no boss", WindowBoss("Hakkar"), nil)
-Click(window.instance)
-local picker = BiomeTrinketsInstanceList
-Check("a click opens the list of dungeons and raids", picker.shown, true)
-Check("dungeons come first", picker.chips[1].label:find("(raid)", 1, true), nil)
-local function Pick(label)
-  for _, chip in ipairs(picker.chips) do
-    if chip.shown and chip.label == label then
-      Click(chip)
-      return true
+-- A plan for any dungeon or raid, from anywhere.
+do
+  local worn, bags = game.worn, game.bags
+  Go("Tanaris")
+  Click(window.tabs[1])
+  Check("outside a dungeon the window asks which one", window.instance.text.text, "Pick a dungeon or raid")
+  Check("and has no row", Row("Hakkar") == nil and window.none.shown and not window.heads[1].shown, true)
+  Click(window.instance)
+  local picker = BiomeTrinketsInstanceList
+  Check("a click opens the list of dungeons and raids", picker.shown, true)
+  Check("dungeons come first", picker.chips[1].label:find("(raid)", 1, true), nil)
+  local function Pick(label)
+    for _, chip in ipairs(picker.chips) do
+      if chip.shown and chip.label == label then
+        Click(chip)
+        return true
+      end
     end
+    return false
   end
-  return false
+  Check("raids are in it, marked as such", Pick("Zul'Gurub (raid)"), true)
+  Check("picked: the list closes", picker.shown, false)
+  Check("the window names it", window.instance.text.text, "Zul'Gurub   (change)")
+  Check("and its biomes, which its name tells", window.place.text, "Forest and Grassland, Haunted, Stronghold or City")
+  Check("and has its bosses", Row("Hakkar") ~= nil and window.heads[1].shown and not window.none.shown, true)
+  Check("a setup for their kind is on their rows", Row("High Priest Thekal").wears.text, "Trolls")
+  Check("a boss the data says nothing of counts as most of its dungeon does", Row("Hakkar").kind.text == "Trolls" and Row("Hakkar").wears.text == "Trolls", true)
+  Click(window.tabs[3])
+  Click(Row("Gahz'ranka"))
+  Check("a setup tied to a boss without being in the raid", setups.list[3].bosses.gahzranka, true)
+  Check("tied: starred on its row", Row("Gahz'ranka").wears.text, "Swamp *")
+  Click(Row("Gahz'ranka"))
+  Click(window.instance)
+  Pick("Sunken Temple")
+  Check("a dungeon is planned by its own biomes, wherever you stand", Row("Atal'alarion").wears.text, "Swamp")
+  Click(window.instance)
+  Pick("Zul'Gurub (raid)")
+  Go("Sunken Temple", "", "Sunken Temple", 109)
+  Check("walking into a dungeon shows that one instead", Row("Hazzas") ~= nil and Row("Hakkar") == nil, true)
+  Click(window.instance)
+  Pick("Zul'Gurub (raid)")
+  Check("another can still be picked from inside", Row("Hakkar") ~= nil, true)
+  Check("nobody is dead in a raid you are not in", Row("Hakkar").alpha, 1)
+  Check("and it is not planned by the biomes you stand in", Row("Gahz'ranka").wears.text, "-")
+
+  -- Saving what is suggested: a kind and a biome together, a biome alone, a name taken, a setup you have.
+  setups.list = {}
+  game.worn, game.bags = {}, { ESSENCE, UTHER }
+  Fire("BAG_UPDATE_DELAYED")
+  Check("a trinket for the kind and one for the biome, both on the row", Row("High Priest Thekal").items[1].itemID == ESSENCE and Row("High Priest Thekal").items[2].itemID == UTHER, true)
+  Click(window.make)
+  Check("saved as a setup for both", setups.list[1].name == "Trolls" and setups.list[1].kinds.troll == true and setups.list[1].biomes.haunted == true, true)
+  Check("of its biomes, the one the dungeon has", setups.list[1].biomes.wasteland, nil)
+  Check("a boss with the biome only: a second setup, named after the biome", #setups.list == 2 and setups.list[2].name == "Haunted" and setups.list[2].t1 == UTHER and next(setups.list[2].kinds) == nil, true)
+  Check("the line of one for a biome", window.what.text, "In Haunted")
+  Click(window.tabs[1])
+  Check("the line of one for both", window.what.text, "Against Trolls, in Haunted")
+  setups.list = { { name = "Trolls", t1 = EYE, bosses = {}, kinds = {}, biomes = {} } }
+  game.bags = { ESSENCE }
+  Fire("BAG_UPDATE_DELAYED")
+  Click(window.make)
+  Check("a name already taken gets a number", setups.list[2].name, "Trolls 2")
+  setups.list = { { name = "Mine", t1 = ESSENCE, bosses = {}, kinds = {}, biomes = { marsh = true } } }
+  Fire("BAG_UPDATE_DELAYED")
+  Check("a setup of the same trinket that is for elsewhere: a suggestion here", Row("High Priest Thekal").wears.text, "suggested")
+  Click(window.make)
+  Check("saving ties the bosses to the setup you have, and makes no second", #setups.list == 1 and setups.list[1].bosses.highpriestthekal, true)
+  Check("starred on their rows", Row("High Priest Thekal").wears.text, "Mine *")
+  Check("and counted in its line", window.what.text, "In Marsh and Swamp, tied to 9 bosses")
+  local SEAL = 6321
+  setups.list = {}
+  game.bags = { SEAL }
+  Click(window.instance)
+  Pick("Shadowfang Keep")
+  Check("a trinket with a bonus in the dungeon itself is suggested against every boss", window.make.text.text, "Save the suggested as setups (8)")
+  Click(window.make)
+  Check("no kind or biome says that: one setup, named after the dungeon", #setups.list == 1 and setups.list[1].name, "Shadowfang Keep")
+  Check("with every boss tied", window.what.text, "Tied to 8 bosses")
+  setups.list = {}
+  game.now = game.now + 4 * 3600
+  Go("Shadowfang Keep", "", "Shadowfang Keep", 33)
+  Check("the card suggests it there too", card.items[1].itemID == SEAL and card.setup.text, "Suggested")
+
+  -- With no setup yet, a click on a boss starts one.
+  local AXE = 11816 -- against Orcs and Trolls
+  game.bags = { AXE }
+  Click(window.instance)
+  Pick("Zul'Gurub (raid)")
+  Click(Row("Jin'do the Hexxer"))
+  Check("no setup yet: a click on a boss makes one of what is suggested against it", #setups.list == 1 and setups.list[1].t1, AXE)
+  Check("of the kinds its trinket is against, it is for the one the boss is", setups.list[1].name == "Trolls" and setups.list[1].kinds.orc, nil)
+  setups.list = {}
+  Fire("BAG_UPDATE_DELAYED")
+  Click(Row("Gahz'ranka"))
+  Check("nothing suggested against it: an empty setup tied to it, to fill in", #setups.list == 1 and setups.list[1].t1 == nil and setups.list[1].bosses.gahzranka, true)
+  Click(window.instance)
+  Click(window.slots[1], "LeftButton")
+  Check("both lists open", picker.shown and BiomeTrinketsTrinketList.shown, true)
+  window.scripts.OnHide(window)
+  Check("closing the window closes its lists", picker.shown == false and BiomeTrinketsTrinketList.shown == false, true)
+  game.worn, game.bags = worn, bags
 end
-Check("raids are in it, marked as such", Pick("Zul'Gurub (raid)"), true)
-Check("picked: the list closes", picker.shown, false)
-Check("the window names it", window.instance.text.text:find("Zul'Gurub", 1, true) ~= nil, true)
-Check("and lists its bosses", WindowBoss("Hakkar") ~= nil, true)
-Click(WindowBoss("High Priest Thekal"))
-Check("a setup tied to a boss without being in the raid", setups.list[1].bosses.highpriestthekal, true)
-Check("its suggestions follow: what you own against that boss", window.suggestions[1].itemID, ESSENCE)
-Go("Sunken Temple", "", "Sunken Temple", 109)
-Check("walking into a dungeon shows that one instead", WindowBoss("Hazzas") ~= nil and WindowBoss("Hakkar") == nil, true)
-Click(window.instance)
-Pick("Zul'Gurub (raid)")
-Check("another can still be picked from inside", WindowBoss("Hakkar") ~= nil, true)
-Check("nobody is dead in a raid you are not in", WindowBoss("Hakkar").alpha ~= 0.35, true)
-Click(window.instance)
-window.scripts.OnHide(window)
-Check("closing the window closes the list", picker.shown, false)
 setups.list = {}
 game.now = game.now + 4 * 3600
 Go("Scholomance", "", "Scholomance")

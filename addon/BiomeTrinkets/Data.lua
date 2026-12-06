@@ -93,6 +93,7 @@ ns.BIOME_PLACES = {
 -- Other names the client may use for a place above.
 ns.PLACE_ALIASES = {
   ["Stormwind"] = "Stormwind City",
+  ["Ahn'Qiraj Temple"] = "Temple of Ahn'Qiraj",
   ["Sunken Temple"] = "The Temple of Atal'Hakkar",
   ["Lower Blackrock Spire"] = "Blackrock Spire",
   ["Upper Blackrock Spire"] = "Blackrock Spire",

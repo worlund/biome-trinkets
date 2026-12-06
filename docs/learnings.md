@@ -22,7 +22,13 @@ Inside a dungeon the target's kind is hidden, so step 2 falls back in this order
 - A setup: `{ name, t1, t2, bosses, kinds, biomes }` in `BiomeTrinketsDB.setups.list`. `Fit` scores it for a
   boss: 4 assigned to the boss, 3 kinds and biomes both fit, 2 kinds, 1 biomes. Empty setups are skipped.
 - The next boss: the boss in effect (`ns.Boss`), else the first alive after the last kill, in the game's order.
-- `ns.Recommend` gives the setup's trinkets, or with no setup the owned trinkets with a bonus there.
+- `PlanFor(boss, biomes, places)` gives the setup's trinkets, or with no setup the owned trinkets with a bonus
+  there. The card (`ns.Recommend`) and every row of the window go through it, so they cannot disagree.
+- A dungeon not stood in is planned by its name: `ns.InstancePlace` (biomes, place). A boss with no kind of
+  its own counts as what most of its dungeon is: `ns.BossKinds`.
+- Saving a suggestion (`MakeFor`) makes a setup for the kinds and biomes its trinkets have their bonus for
+  there, not for the boss. Only where no rule can say it (a bonus in the place itself, a setup of the same
+  trinkets that is for elsewhere) is the boss tied.
 - `ns.Wear` uses `EquipItemByName(itemID, slot)`: out of combat only; asked in combat, it waits for the end.
 - The core calls every function in `ns.listeners` after a refresh; the card and the window follow through that.
 
@@ -108,6 +114,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Expecting the target to say which boss it is | In a dungeon nothing does before the pull. So every boss still alive counts until a fight names one or the player picks one; a wipe keeps the boss |
 | Asking the player to pick the boss first | Nobody did (the first player to try it targeted the boss and waited). The default has to work with no click |
 | Making the player stand in a dungeon to set something up for it | Setups are planned beforehand. Anything listed per dungeon has a picker over every dungeon and raid |
+| A window of every kind and biome to tick (37 chips) before any boss | The data already says what each boss is: the window leads with that, a row a boss. Rules by hand sit behind Advanced |
 | Assuming bosses are done in order | True in most raids, not in many dungeons. The order is only the card's first guess; the name on it is a button |
 | Swapping gear automatically on a guess | A wrong guess would change gear unasked. The card offers; the player clicks Wear |
 | One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |

@@ -897,6 +897,25 @@ function ns.InstanceList()
   return list
 end
 
+-- A dungeon or raid by its name, from anywhere: its biomes, and the place it is (for items with a bonus there).
+function ns.InstancePlace(mapID)
+  local instance = mapID and ns.INSTANCES and ns.INSTANCES[mapID]
+  local key = instance and Key(instance.name)
+  if not key then return {}, {} end
+  return EffectiveSet("places", key, "biomes"), { [key] = instance.name }
+end
+
+-- The places you are in: key -> name.
+function ns.Places() return places end
+
+-- The kinds a boss counts as, as the marks have it: its own; with none set, what most of its dungeon is.
+function ns.BossKinds(key)
+  local own = EffectiveSet("bosses", key, "kinds")
+  local instance = bossOf[key] and ns.INSTANCES[bossOf[key].instance]
+  if next(own) or not instance then return own end
+  return EffectiveSet("places", Key(instance.name), "kinds")
+end
+
 -- The boss in effect and why ("target", "fight", "picked"), or nothing.
 function ns.Boss() return boss, bossHow end
 -- The boss killed last in this run, which the next one is counted from.
