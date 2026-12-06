@@ -19,12 +19,26 @@ to their tooltips. That addon is optional and is not modified; the `.toc` names 
 
 Type `/biome` in game to check it sees where you are.
 
+## What to wear: setups and the next-boss card
+
+The marks show which items have a bonus. This part says what to put on, and does it in one click.
+
+- **Setups** (`/biome setups`): two trinkets and what they are for: bosses, kinds of enemy, biomes. The window
+  offers the trinkets you own that have a bonus there.
+- **The card** (`/biome card`): a small movable window inside dungeons and raids. It names the next boss,
+  shows the setup that fits it, and **Wear** puts it on. With no setup it suggests your trinkets with a bonus.
+- **Which boss is next** is a guess: the first still alive after the last kill. Click the boss's name to pick
+  another. A fight under way, or the one you last wiped on, is known for certain.
+- **Reminder**: on a ready check or a pull countdown the card blinks if the setup is not on.
+- A setup that names the boss wins over one for its kind; a kind and a biome on one setup mean both.
+
 ## Use
 
 | Do | How |
 |---|---|
 | See what it sees | `/biome` |
 | Settings and your own mappings | minimap button, or `/biome config` |
+| Setups; the next-boss card on or off | `/biome setups`, `/biome card` |
 | What the client reveals about your target | `/biome target` |
 | Tooltip line / minimap button on or off | `/biome tooltip`, `/biome minimap` |
 | Drop all your own mappings | `/biome reset` |
@@ -56,6 +70,7 @@ it announces. The notes stay in the addon's saved settings on your computer; it 
 | `addon/BiomeTrinkets/Areas.lua` | Area IDs per biome, and the creature-kind items. Generated, never edited by hand. |
 | `addon/BiomeTrinkets/BiomeTrinkets.lua` | Logic: place, target, item lookup, marks, tooltips, `/biome`. |
 | `addon/BiomeTrinkets/Options.lua` | Settings window and minimap button. |
+| `addon/BiomeTrinkets/Setups.lua` | Setups, the next-boss card, putting trinkets on. |
 | `tools/` | Tests, the game-data audit, the generator. |
 | `docs/extending.md` | How to add zones, creatures, items and sets after a game update. |
 | `docs/learnings.md` | What was learned about the client, the data and the trinket menu. |

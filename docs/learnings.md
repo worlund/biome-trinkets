@@ -17,6 +17,15 @@ Inside a dungeon the target's kind is hidden, so step 2 falls back in this order
 2. With no boss in effect: the place's usual kind, and the kinds of **every boss still alive** there. An
    item's tooltip then names the bosses it is for. Kills are kept for the run (three hours, saved).
 
+## Setups and the card (`Setups.lua`)
+
+- A setup: `{ name, t1, t2, bosses, kinds, biomes }` in `BiomeTrinketsDB.setups.list`. `Fit` scores it for a
+  boss: 4 assigned to the boss, 3 kinds and biomes both fit, 2 kinds, 1 biomes. Empty setups are skipped.
+- The next boss: the boss in effect (`ns.Boss`), else the first alive after the last kill, in the game's order.
+- `ns.Recommend` gives the setup's trinkets, or with no setup the owned trinkets with a bonus there.
+- `ns.Wear` uses `EquipItemByName(itemID, slot)`: out of combat only; asked in combat, it waits for the end.
+- The core calls every function in `ns.listeners` after a refresh; the card and the window follow through that.
+
 ## What the client allows
 
 | Wanted | Result |
@@ -32,6 +41,8 @@ Inside a dungeon the target's kind is hidden, so step 2 falls back in this order
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
 | Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText`. Incomplete until the item is loaded |
 | Line in every item tooltip | `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, fn)` |
+| Putting an item on | `EquipItemByName(itemID, slot)`, documented without restrictions; not in combat. Not yet seen in game from this addon, nor how the trinket menu's own rotation reacts to it |
+| A pull coming | Events `READY_CHECK`, `START_PLAYER_COUNTDOWN`, `START_TIMER` exist in the client's docs. Not yet seen firing |
 
 - Anything may come back as a **secret value**: no comparing, arithmetic, indexing or string methods on it.
   `type()` still says "string" or "number", so only `issecretvalue()` tells. Use `Plain()`.
@@ -96,6 +107,8 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Trash in a dungeon expected to be recognised | Its type is hidden and it is no boss. Only its name (if readable: `KIND_WORDS`, `KIND_NAME_PARTS`) or the place (`PLACE_KINDS`, or the player's own mapping) can say what it is |
 | Expecting the target to say which boss it is | In a dungeon nothing does before the pull. So every boss still alive counts until a fight names one or the player picks one; a wipe keeps the boss |
 | Asking the player to pick the boss first | Nobody did (the first player to try it targeted the boss and waited). The default has to work with no click |
+| Assuming bosses are done in order | True in most raids, not in many dungeons. The order is only the card's first guess; the name on it is a button |
+| Swapping gear automatically on a guess | A wrong guess would change gear unasked. The card offers; the player clicks Wear |
 | One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |
 | A set piece marked when one piece is worn | A set counts only at `need` pieces (`wornPieces`) |
 | A kind word anywhere in a tooltip counts | Only in a sentence that says against / fighting / damage to / as much |

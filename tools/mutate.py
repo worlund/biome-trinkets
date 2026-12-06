@@ -9,7 +9,7 @@ from lupa import lua51
 
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "addon" / "BiomeTrinkets"
-FILES = ("Data.lua", "Areas.lua", "BiomeTrinkets.lua", "Options.lua")
+FILES = ("Data.lua", "Areas.lua", "BiomeTrinkets.lua", "Options.lua", "Setups.lua")
 
 # (what breaks, file, text to change, what it becomes)
 MUTATIONS = [
@@ -114,7 +114,8 @@ MUTATIONS = [
     ("with a boss picked the others still count", "BiomeTrinkets.lua", b"    if not boss then\n      for _, entry", b"    if true then\n      for _, entry"),
     ("a dead boss still counts", "BiomeTrinkets.lua", b"        if not killed[key] then\n", b"        if true then\n"),
     ("a dead boss is still named in the tooltip", "BiomeTrinkets.lua", b'local theirs = not killed[key] and EffectiveSet("bosses", key, "kinds") or {}', b'local theirs = EffectiveSet("bosses", key, "kinds")'),
-    ("a kill is not recorded", "BiomeTrinkets.lua", b"      if dead then killed[dead] = true end\n", b""),
+    ("a kill is not recorded", "BiomeTrinkets.lua",
+     b"      if dead then killed[dead], lastKilled, db.run.last = true, dead, dead end\n", b""),
     ("kills reported without a fight are missed", "BiomeTrinkets.lua", b'"ENCOUNTER_END", "BOSS_KILL" }) do', b'"ENCOUNTER_END" }) do'),
     ("a run is never forgotten", "BiomeTrinkets.lua", b" or now - (run.at or 0) > RUN_LASTS then", b" then"),
     ("a run is forgotten on walking out", "BiomeTrinkets.lua", b'if run.instance ~= map or type(run.killed) ~= "table" or', b"if true or"),
@@ -127,6 +128,24 @@ MUTATIONS = [
     ("the recorder cannot be turned off", "BiomeTrinkets.lua", b"  if probe.off or #probe.targets >= RECORD_MAX", b"  if #probe.targets >= RECORD_MAX"),
     ("the same enemy is noted over and over", "BiomeTrinkets.lua", b"  if same == probe.last then return end\n", b""),
     ("fights are not noted", "BiomeTrinkets.lua", b"    RecordEvent(event, name, ...)\n", b""),
+    ("a setup assigned to the boss does not win", "Setups.lua", b"  if bossKey and setup.bosses[bossKey] then return 4 end\n", b""),
+    ("kinds and biomes together mean either", "Setups.lua", b"return kindsFit and biomesFit and 3 or nil", b"return (kindsFit or biomesFit) and 3 or nil"),
+    ("a setup for the biome beats one for the kind", "Setups.lua", b"if hasKinds then return kindsFit and 2 or nil end", b"if hasKinds then return kindsFit and 0 or nil end"),
+    ("an empty setup stands in the way", "Setups.lua", b"local fit = (setup.t1 or setup.t2) and Fit(", b"local fit = Fit("),
+    ("the next boss ignores the last kill", "Setups.lua", b"    if entry.key == ns.LastKill() then from = index end\n", b""),
+    ("a dead boss can be next", "Setups.lua", b'    if not entry.dead then return entry.key, "next" end', b'    do return entry.key, "next" end'),
+    ("a boss in effect does not lead the card", "Setups.lua", b"  if key then return key, how end\n", b""),
+    ("no suggestion without a setup", "Setups.lua", b"  if #found > 0 then return { found[1], found[2] }, nil, bossKey, how end\n", b""),
+    ("a trinket already on is put on again", "Setups.lua", b"if worn and wanted[worn] then wanted[worn] = nil else free[#free + 1] = slotID end", b"free[#free + 1] = slotID"),
+    ("trinkets are swapped in combat", "Setups.lua", b"  if InCombatLockdown and InCombatLockdown() then\n    waiting = items", b"  if false then\n    waiting = items"),
+    ("a swap asked for in combat is forgotten", "Setups.lua", b'  if event == "PLAYER_REGEN_ENABLED" and waiting then ns.Wear(waiting) end\n', b""),
+    ("the card shows in combat", "Setups.lua", b"  if not db.card.show or (InCombatLockdown and InCombatLockdown()) then", b"  if not db.card.show then"),
+    ("the card cannot be turned off", "Setups.lua", b"  if not db.card.show or (InCombatLockdown", b"  if (InCombatLockdown"),
+    ("the card shows everywhere", "Setups.lua", b"  if not instance and not setupName then", b"  if false then"),
+    ("a ready check with the setup on still nags", "Setups.lua", b"or Wearing(card.wanted) then return end", b"then return end"),
+    ("no reminder on a ready check", "Setups.lua", b'  if event == "READY_CHECK" or event == "START_PLAYER_COUNTDOWN" or event == "START_TIMER" then\n    Remind()', b'  if event == "READY_CHECK" or event == "START_PLAYER_COUNTDOWN" or event == "START_TIMER" then'),
+    ("picking from the list does nothing", "Setups.lua", b"        if self.bossKey ~= ns.Boss() then ns.PickBoss(self.bossKey) end\n", b""),
+    ("a kill does not move the next boss on", "BiomeTrinkets.lua", b"      if dead then killed[dead], lastKilled, db.run.last = true, dead, dead end", b"      if dead then killed[dead] = true end"),
     ("damaged saved settings kept", "BiomeTrinkets.lua", b"if type(db[key]) ~= type(value) then db[key] = value end",
      b"if db[key] == nil then db[key] = value end"),
     ("the window edits the zone when the subzone is shown", "Options.lua",

@@ -63,6 +63,7 @@ local fightBoss          -- boss key: the fight under way, or the one you last w
 local pickedBoss         -- boss key: the one you said you are about to fight
 local boss, bossHow      -- the boss in effect, and why: "target", "fight" or "picked"
 local killed = {}        -- boss key -> true: dead in this run
+local lastKilled         -- boss key: the one killed last in this run, which the next boss is counted from
 local RUN_LASTS = 3 * 3600 -- a run picked up again within this long (a reload, a walk back in) keeps its kills
 
 -- A value the client will not let addon code look at counts as missing.
@@ -320,12 +321,12 @@ local function ReadPlace()
     local now, run = time and time() or 0, db.run
     if map then
       if run.instance ~= map or type(run.killed) ~= "table" or now - (run.at or 0) > RUN_LASTS then
-        run.instance, run.killed = map, {}
+        run.instance, run.killed, run.last = map, {}, nil
       end
       run.at = now
-      killed = run.killed
+      killed, lastKilled = run.killed, run.last
     else
-      killed = {}
+      killed, lastKilled = {}, nil
     end
   end
   add(GetRealZoneText())
@@ -855,12 +856,14 @@ local function Refresh()
   ReadTarget()
   MarkAll()
   if ns.OnRefresh then ns.OnRefresh() end
+  for _, listener in ipairs(ns.listeners) do listener() end
 end
 
 -------------------------------------------------------------------------------
 -- For the settings window (Options.lua)
 -------------------------------------------------------------------------------
 ns.Refresh = Refresh
+ns.listeners = {} -- called after every refresh: the other files' windows follow the game through these
 function ns.DB() return db end
 function ns.Seen() return seen end
 function ns.Now() return active, kinds, kindSource, kindHidden end
@@ -880,6 +883,10 @@ end
 
 -- The boss in effect and why ("target", "fight", "picked"), or nothing.
 function ns.Boss() return boss, bossHow end
+-- The boss killed last in this run, which the next one is counted from.
+function ns.LastKill() return lastKilled end
+-- What an item needs: its biomes, its places, and the kinds it is stronger against.
+function ns.ItemNeeds(itemID) return Needs(itemID) end
 function ns.BossName(key) return bossOf[key] and bossOf[key].name end
 
 -- Says which boss you are about to fight; the same one again takes that back.
@@ -1185,6 +1192,10 @@ SlashCmdList.BIOMETRINKETS = function(message)
     print(TITLE .. "minimap button " .. (db.minimap.hide and "hidden" or "shown"))
     if ns.ApplyMinimap then ns.ApplyMinimap() end
     Refresh()
+  elseif command == "setups" or command == "setup" then
+    if ns.ToggleSetups then ns.ToggleSetups() end
+  elseif command == "card" then
+    if ns.ToggleCard then ns.ToggleCard() end
   elseif command == "record" then
     local probe = db.probe
     if (message or ""):lower():find("clear", 1, true) then
@@ -1204,7 +1215,8 @@ SlashCmdList.BIOMETRINKETS = function(message)
   else
     print(TITLE .. "/biome: where you are and which of your items work here. /biome config: settings and your own"
       .. " mappings. /biome target: what the client tells about your target. /biome tooltip, /biome minimap:"
-      .. " turn the tooltip line or the minimap button on or off. /biome reset: drop your own mappings.")
+      .. " turn the tooltip line or the minimap button on or off. /biome reset: drop your own mappings."
+      .. " /biome setups: what to wear for which boss. /biome card: the next-boss card on or off.")
   end
 end
 
@@ -1250,12 +1262,12 @@ events:SetScript("OnEvent", function(self, event, name, ...)
       local dead = bossOfEncounter[Plain(name)] or fightBoss
       if pickedBoss == fightBoss or pickedBoss == dead then pickedBoss = nil end
       fightBoss = nil
-      if dead then killed[dead] = true end
+      if dead then killed[dead], lastKilled, db.run.last = true, dead, dead end
     end
   elseif event == "BOSS_KILL" then -- the same news by another road
     local dead = bossOfEncounter[Plain(name)]
     if dead then
-      killed[dead] = true
+      killed[dead], lastKilled, db.run.last = true, dead, dead
       if fightBoss == dead then fightBoss = nil end
       if pickedBoss == dead then pickedBoss = nil end
     end

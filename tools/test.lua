@@ -2,7 +2,7 @@
 -- the game and for Forever Trinket Menu. It proves the lookups and the marking
 -- logic, not that the client or the other addon behave as the stand-ins do.
 -- Run through tools\test.py. WITH_MENU is false for the run without the menu.
-local DATA, AREAS, MAIN, OPTIONS, WITH_MENU = ...
+local DATA, AREAS, MAIN, OPTIONS, SETUPS, WITH_MENU = ...
 
 -- Secret values: any use of one but passing it on raises, as in game. type()
 -- still calls them a string and a number, so only issecretvalue tells.
@@ -47,6 +47,7 @@ local function Widget(protected)
   function w:GetWidth() return self.width or 0 end
   function w:GetHeight() return self.height or 0 end
   function w:GetCenter() return 0, 0 end
+  function w:GetPoint() return "CENTER", nil, "CENTER", 0, 0 end
   function w:GetEffectiveScale() return 1 end
   function w:CreateFontString() return Widget() end
   function w:CreateAnimationGroup()
@@ -119,6 +120,7 @@ C_Container = {
 C_Item = {
   GetItemNameByID = function(id) return game.names[id] end, GetItemIconByID = function(id) return id end,
   IsItemDataCachedByID = function(id) return not game.loading[id] end,
+  GetItemInfoInstant = function(id) return id, "Armor", "Miscellaneous", "INVTYPE_TRINKET" end,
   RequestLoadItemDataByID = function(id) game.requested[id] = true end,
 }
 UIParent, Minimap, GameTooltip = Widget(), Widget(), Widget()
@@ -185,11 +187,13 @@ assert(loadstring(DATA, "@Data.lua"))("BiomeTrinkets", ns)
 assert(loadstring(AREAS, "@Areas.lua"))("BiomeTrinkets", ns)
 assert(loadstring(MAIN, "@BiomeTrinkets.lua"))("BiomeTrinkets", ns)
 assert(loadstring(OPTIONS, "@Options.lua"))("BiomeTrinkets", ns)
+assert(loadstring(SETUPS, "@Setups.lua"))("BiomeTrinkets", ns)
 
-local events = frames[1]
--- As the client does: only an event the addon asked for reaches it.
+-- As the client does: an event reaches every frame that asked for it, in the order the frames were made.
 local function Fire(event, ...)
-  if events.events[event] then events.scripts.OnEvent(events, event, ...) end
+  for _, frame in ipairs(frames) do
+    if frame.events[event] and frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end
+  end
 end
 local checks = 0
 local function Check(what, got, want)
@@ -1024,6 +1028,152 @@ Check("back on the place tab the biome chips return", panel.biomes.marsh.shown, 
 SlashCmdList.BIOMETRINKETS("reset")
 Check("/biome reset drops the boss mappings too", next(db.bosses), nil)
 Go("Scholomance", "", "Scholomance") -- where the checks below expect to be
+
+-- Setups and the next-boss card -------------------------------------------------
+local setups = BiomeTrinketsDB.setups
+local EYE = 280032
+Check("the card is on to begin with", setups.card.show, true)
+game.now = game.now + 4 * 3600
+game.worn = { [13] = PLAIN, [14] = REED }
+game.bags = { CANNON, EMBLEM, ESSENCE, EYE }
+local equipped = {}
+function EquipItemByName(itemID, slot)
+  equipped[#equipped + 1] = itemID .. ">" .. slot
+  game.worn[slot] = itemID
+  Fire("PLAYER_EQUIPMENT_CHANGED")
+end
+Target(nil)
+Go("Wetlands")
+Check("outside a dungeon, with no setup for the place: no card", BiomeTrinketsCard == nil or BiomeTrinketsCard.shown == false, true)
+Go("Blackrock Spire", "", "Blackrock Spire", 229)
+local card = BiomeTrinketsCard
+Check("inside a dungeon the card shows", card.shown, true)
+Check("it names the first boss, as a guess", card.boss.text.text, "Highlord Omokk")
+Check("and says how it knows", card.label.text, "NEXT BOSS  (next in order)")
+Check("none of your trinkets has a bonus against it: nothing to put on", card.wear.shown, false)
+Fire("ENCOUNTER_END", 267, "Highlord Omokk", 1, 5, 1)
+Check("a kill moves the card to the next boss", card.boss.text.text, "Shadow Hunter Vosh'gajin")
+Check("no setup yet: your trinket with a bonus against it is offered", card.items[1].itemID, ESSENCE)
+Check("as a suggestion", card.setup.text, "Suggested")
+Check("it is not on: the Wear chip shows", card.wear.shown, true)
+Click(card.wear)
+Check("one click puts it on, in a slot that holds nothing wanted", equipped[1], ESSENCE .. ">13")
+Check("now on: the Wear chip goes", card.wear.shown, false)
+
+-- A setup: two trinkets and what they are for.
+SlashCmdList.BIOMETRINKETS("setups")
+local window = BiomeTrinketsSetups
+Check("/biome setups opens the window, with a first setup to fill in", window.shown and #setups.list, 1)
+Check("nothing ticked: no suggestion", window.suggestions[1].shown, false)
+Click(window.kinds.troll)
+Check("a kind ticked on the setup", setups.list[1].kinds.troll, true)
+Check("your trinkets with a bonus there are offered", window.suggestions[1].itemID, ESSENCE)
+Click(window.suggestions[1], "LeftButton")
+Check("a click puts one in the setup", setups.list[1].t1, ESSENCE)
+game.cursor = CANNON
+Click(window.slots[2], "LeftButton")
+Check("a trinket dropped on the other square", setups.list[1].t2 == CANNON and game.cursor == nil, true)
+window.name.text = "Trolls"
+window.name.scripts.OnEnterPressed(window.name)
+Check("named", setups.list[1].name, "Trolls")
+Check("its chip carries the name", window.tabs[1].text.text, "Trolls")
+Check("the card offers the setup for the Troll boss", card.setup.text, "Trolls")
+Check("with both its trinkets", card.items[1].itemID == ESSENCE and card.items[2].itemID == CANNON, true)
+Click(card.wear)
+Check("wear: the one already on stays, the other goes in the slot left", equipped[#equipped], CANNON .. ">14")
+Check("and nothing is put on twice", #equipped, 2)
+Check("worn in either slot counts as on", card.setup.text:find("on", 1, true) ~= nil and not card.wear.shown, true)
+
+-- Which setup fits: one assigned to the boss, over one for its kind.
+Click(window.add)
+Check("a second setup", #setups.list, 2)
+local function WindowBoss(name)
+  for _, chip in ipairs(window.bossChips) do
+    if chip.shown and chip.label == name then return chip end
+  end
+end
+Check("the window lists the dungeon's bosses", WindowBoss("War Master Voone") ~= nil, true)
+Click(WindowBoss("Shadow Hunter Vosh'gajin"))
+Check("the boss is assigned to the setup", setups.list[2].bosses.shadowhuntervoshgajin, true)
+Check("assigning a boss offers what is good against it", window.suggestions[1].itemID, ESSENCE)
+Check("an empty setup does not stand in the way of a filled one", card.setup.text:find("Trolls", 1, true) ~= nil, true)
+game.cursor = EYE
+Click(window.slots[1], "LeftButton")
+Check("filled: the setup assigned to the boss wins over the one for its kind", card.items[1].itemID, EYE)
+Click(window.slots[1], "RightButton")
+Check("a right-click empties the square", setups.list[2].t1, nil)
+Click(window.delete)
+Check("deleted", #setups.list, 1)
+
+-- Bosses are not always done in order: the next is counted from the last kill, and skips the dead.
+Fire("ENCOUNTER_END", 270, "Mother Smolderweb", 1, 5, 1)
+Check("a boss killed out of order: the next is the one after it", card.boss.text.text, "Urok Doomhowl")
+Fire("ENCOUNTER_END", 269, "War Master Voone", 1, 5, 1)
+Check("the one after the last kill is dead already: the next alive after that", card.boss.text.text, "Urok Doomhowl")
+
+-- Kinds and biomes together mean both.
+setups.list[2] = { name = "Swamp dragons", t1 = EMBLEM, bosses = {}, kinds = { dragonkin = true }, biomes = { marsh = true } }
+setups.list[3] = { name = "Swamp", t1 = REED, bosses = {}, kinds = {}, biomes = { marsh = true } }
+Check("a Dragonkin boss where the biome does not fit: no setup", ns.SetupFor("overlordwyrmthalak"), nil)
+game.now = game.now + 4 * 3600
+Go("Sunken Temple", "", "Sunken Temple", 109)
+Check("a Dragonkin boss in a swamp: the setup for both", ns.SetupFor("hazzas").name, "Swamp dragons")
+Check("a boss of no kind it names, in a swamp: the setup for the biome", ns.SetupFor("atalalarion").name, "Swamp")
+Check("a Troll boss there: the setup for its kind, over the one for the biome", ns.SetupFor("jammalantheprophet").name, "Trolls")
+
+-- The boss can be picked on the card; a fight is known for certain.
+Check("the first boss of the Temple", card.boss.text.text, "Avatar of Hakkar")
+Click(card.boss)
+local list = BiomeTrinketsBossList
+Check("a click on the name opens the list", list.shown, true)
+for _, chip in ipairs(list.chips) do
+  if chip.shown and chip.label == "Hazzas" then Click(chip) end
+end
+Check("picked from the list", card.boss.text.text == "Hazzas" and card.label.text == "NEXT BOSS  (picked)", true)
+Check("the list closes", list.shown, false)
+Check("its setup is offered", card.setup.text, "Swamp dragons")
+Fire("ENCOUNTER_START", 3586, "Morphaz", 1, 5)
+Check("a fight under way wins over the pick", card.boss.text.text, "Morphaz")
+
+-- In combat the card is away and nothing is swapped until the fight ends.
+game.combat = true
+Fire("PLAYER_REGEN_DISABLED")
+Check("in combat: no card", card.shown, false)
+local before = #equipped
+ns.Wear({ EMBLEM })
+Check("in combat: nothing is put on", #equipped, before)
+game.combat = false
+Fire("PLAYER_REGEN_ENABLED")
+Check("when the fight ends: it is put on", equipped[#equipped]:find("^" .. EMBLEM .. ">") ~= nil, true)
+Check("and the card is back", card.shown, true)
+Fire("ENCOUNTER_END", 3586, "Morphaz", 1, 5, 1)
+
+-- A ready check or a pull countdown with the setup not on: the card says so.
+ns.PickBoss("jammalantheprophet")
+Check("the Troll setup is wanted and not on", card.setup.text == "Trolls" and card.wear.shown, true)
+printed = {}
+Fire("READY_CHECK")
+Check("a ready check: it says so", printed[1]:find("your trinkets for Jammal'an the Prophet are not on", 1, true) ~= nil, true)
+Check("and blinks", card.blink.playing, true)
+Click(card.wear)
+printed = {}
+Fire("START_PLAYER_COUNTDOWN")
+Check("with it on, a countdown says nothing", #printed, 0)
+Check("and the blinking has stopped", card.blink.playing, false)
+
+-- Out in the world the card only shows where a setup of yours fits.
+Go("Wetlands")
+Check("a setup for this biome: the card shows it", card.shown and card.label.text == "HERE" and card.setup.text, "Swamp")
+Go("Tanaris")
+Check("no setup fits: no card", card.shown, false)
+SlashCmdList.BIOMETRINKETS("card")
+Go("Wetlands")
+Check("/biome card turns it off", card.shown, false)
+SlashCmdList.BIOMETRINKETS("card")
+Check("and on again", card.shown, true)
+setups.list = {}
+game.now = game.now + 4 * 3600
+Go("Scholomance", "", "Scholomance")
 
 -- The minimap button (our own: no LibDBIcon here).
 local mini = LibDBIcon10_BiomeTrinkets

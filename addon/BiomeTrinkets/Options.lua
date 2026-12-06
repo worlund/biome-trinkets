@@ -25,6 +25,9 @@ do
   for _, kind in ipairs(narrow) do KIND_ORDER[#KIND_ORDER + 1] = kind end
 end
 
+-- The flat pieces and the order of the kinds, for the other window (Setups.lua).
+ns.UI = { KIND_ORDER = KIND_ORDER }
+
 local panel
 local tab = "places"   -- "places": the place you are in. "items": an item you picked. "bosses": this dungeon's.
 local placeIndex = 1   -- which of the names of where you are (dungeon or zone first, then subzone)
@@ -65,6 +68,8 @@ local function Chip(parent, label, width, onClick)
   chip:SetState(false)
   return chip
 end
+
+ns.UI.Chip, ns.UI.Text = Chip, Text
 
 -------------------------------------------------------------------------------
 -- What the mappings part is about
@@ -228,6 +233,9 @@ local function Build()
   panel.title:SetText("Biome Trinkets")
   local close = Chip(panel, "x", 20, function() panel:Hide() end)
   close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD + 4, y + 3)
+  -- What to wear for which boss is a window of its own.
+  panel.setups = Chip(panel, "Setups", 52, function() ns.ToggleSetups() end)
+  panel.setups:SetPoint("RIGHT", close, "LEFT", -4, 0)
   y = y - 26
 
   -- Things are hung on `parent`, `base` below the panel's top: the panel itself, until the part that moves.
