@@ -32,7 +32,7 @@ Inside a dungeon the target's kind is hidden, so step 2 falls back in this order
 - Saving a suggestion (`MakeFor`) makes a setup for the kinds and biomes its trinkets have their bonus for
   there, not for the boss. Only where no rule can say it (a bonus in the place itself, a setup of the same
   trinkets that is for elsewhere) is the boss tied.
-- `ns.Wear` uses `EquipItemByName(itemID, slot)`: out of combat only; asked in combat, it waits for the end.
+- `ns.Wear` uses `C_Item.EquipItemByName(itemID, slot)`: out of combat only; asked in combat, it waits for the end.
 - One window (`Options.lua`: `ns.Open(page)`), three pages. `Setups.lua` supplies the Plan page through
   `ns.BuildPlan` (its frame) and `ns.UpdatePlan` (draws it, returns its height); the window's `Update` calls
   it only while that page shows.
@@ -55,7 +55,7 @@ Inside a dungeon the target's kind is hidden, so step 2 falls back in this order
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
 | Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText`. Incomplete until the item is loaded |
 | Line in every item tooltip | `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, fn)` |
-| Putting an item on | `EquipItemByName(itemID, slot)`, documented without restrictions; not in combat. Not yet seen in game from this addon, nor how the trinket menu's own rotation reacts to it |
+| Putting an item on | `C_Item.EquipItemByName(itemID, slot)` (no global of that name: it failed in game on 1.7.0), documented without restrictions; not in combat. Not yet seen in game from this addon, nor how the trinket menu's own rotation reacts to it |
 | A pull coming | Events `READY_CHECK`, `START_PLAYER_COUNTDOWN`, `START_TIMER` exist in the client's docs. Not yet seen firing |
 
 - Anything may come back as a **secret value**: no comparing, arithmetic, indexing or string methods on it.
@@ -130,6 +130,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | A list of your trinkets that opens on a click and shows only the best two a boss | All of them, always on the page, lit for what is picked: the choice is seen, not looked up |
 | A setup with two trinkets in it and nothing it is for, until chips are found behind Advanced (seen in game) | The trinkets say what it is for. Advanced only overrides |
 | The card under the character, in the `MEDIUM` layer | Other addons' bars sit there and drew over it: the player asked where it was (seen in game). It is in `HIGH`, starts right of the middle, and Settings can put it back |
+| A function called by the name in the docs, without the `Namespace` its docs file gives | `EquipItemByName` is nil; it is `C_Item.EquipItemByName`. The test's stand-in for the client had the global, so the test passed. A stand-in is given only what the client has, where the client has it |
 | Assuming bosses are done in order | True in most raids, not in many dungeons. The order is only the card's first guess; the name on it is a button |
 | Swapping gear automatically on a guess | A wrong guess would change gear unasked. The card offers; the player clicks Wear |
 | One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |
