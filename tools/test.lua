@@ -1057,7 +1057,8 @@ game.now = game.now + 4 * 3600
 game.worn = { [13] = PLAIN, [14] = REED }
 game.bags = { CANNON, EMBLEM, ESSENCE, EYE }
 local equipped = {}
-function EquipItemByName(itemID, slot)
+-- In C_Item, as in the client: a call to a global of that name fails here as it does there.
+function C_Item.EquipItemByName(itemID, slot)
   equipped[#equipped + 1] = itemID .. ">" .. slot
   game.worn[slot] = itemID
   Fire("PLAYER_EQUIPMENT_CHANGED")
