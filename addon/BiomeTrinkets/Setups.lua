@@ -219,7 +219,7 @@ function ns.Wear(items)
     local itemID = items[index]
     if itemID and wanted[itemID] and #free > 0 then
       wanted[itemID] = nil
-      EquipItemByName(itemID, table.remove(free, 1))
+      C_Item.EquipItemByName(itemID, table.remove(free, 1)) -- in C_Item: this client has no global of that name
     end
   end
 end

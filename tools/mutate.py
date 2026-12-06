@@ -212,6 +212,7 @@ MUTATIONS = [
     ("putting the card back keeps where it was dragged to", "Setups.lua", b"  db.card.point, db.card.relPoint, db.card.x, db.card.y = nil, nil, nil, nil\n", b""),
     ("the card is put back only after a reload", "Setups.lua", b"  if card then PlaceCard() end\n", b""),
     ("the chip to put the card back does nothing", "Options.lua", b"    if ns.ResetCard then ns.ResetCard() end\n", b""),
+    ("trinkets put on through a function the client does not have", "Setups.lua", b"      C_Item.EquipItemByName(itemID,", b"      EquipItemByName(itemID,"),
     ("damaged saved settings kept", "BiomeTrinkets.lua", b"if type(db[key]) ~= type(value) then db[key] = value end",
      b"if db[key] == nil then db[key] = value end"),
     ("the window edits the zone when the subzone is shown", "Options.lua",
