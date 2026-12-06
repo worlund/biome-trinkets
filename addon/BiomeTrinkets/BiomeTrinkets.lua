@@ -43,6 +43,7 @@ local function Defaults()
     places = {},           -- place key -> { name, biomes = { biome = on }, kinds = { kind = on } }
     items = {},            -- item ID   -> { name, biomes = { ... }, kinds = { ... } }
     bosses = {},           -- boss key  -> { name, kinds = { ... } }
+    run = {},              -- the dungeon run under way: { instance, at, killed = { boss key = true } }
   }
 end
 
@@ -60,6 +61,8 @@ local instanceID         -- the map number of the dungeon or raid you are in
 local fightBoss          -- boss key: the fight under way, or the one you last wiped on
 local pickedBoss         -- boss key: the one you said you are about to fight
 local boss, bossHow      -- the boss in effect, and why: "target", "fight" or "picked"
+local killed = {}        -- boss key -> true: dead in this run
+local RUN_LASTS = 3 * 3600 -- a run picked up again within this long (a reload, a walk back in) keeps its kills
 
 -- A value the client will not let addon code look at counts as missing.
 local function Plain(value)
@@ -312,6 +315,17 @@ local function ReadPlace()
   local map = inside and Plain((select(8, GetInstanceInfo()))) or nil
   if map ~= instanceID then
     instanceID, fightBoss, pickedBoss = map, nil, nil -- another place: no boss carries over
+    -- The same dungeon again soon after is the same run: what was killed in it stays killed.
+    local now, run = time and time() or 0, db.run
+    if map then
+      if run.instance ~= map or type(run.killed) ~= "table" or now - (run.at or 0) > RUN_LASTS then
+        run.instance, run.killed = map, {}
+      end
+      run.at = now
+      killed = run.killed
+    else
+      killed = {}
+    end
   end
   add(GetRealZoneText())
   add(GetZoneText())
@@ -377,13 +391,26 @@ local function ReadTarget()
   boss = named or fightBoss or pickedBoss
   bossHow = named and "target" or fightBoss and "fight" or pickedBoss and "picked" or nil
 
-  -- What stands in where the target's own kind cannot be read: the boss's kinds, else the place's.
-  local says, saidBy = {}, "place"
-  if boss and next(EffectiveSet("bosses", boss, "kinds")) then
-    says, saidBy = EffectiveSet("bosses", boss, "kinds"), "boss"
+  -- What stands in where the target's own kind cannot be read, and who says so:
+  --   a boss in effect: its kinds ("boss"); if it has none set, the place's.
+  --   no boss in effect: the place's ("place"), and those of every boss here still alive ("bosses").
+  --     Before the pull the game tells neither the name nor the kind of what you target, so an item that
+  --     is good against any boss ahead is shown, and its tooltip names those bosses.
+  local says = {}
+  local bossKinds = boss and EffectiveSet("bosses", boss, "kinds")
+  if bossKinds and next(bossKinds) then
+    for kind in pairs(bossKinds) do says[kind] = "boss" end
   else
     for key in pairs(places) do
-      for kind in pairs(EffectiveSet("places", key, "kinds")) do says[kind] = true end
+      for kind in pairs(EffectiveSet("places", key, "kinds")) do says[kind] = "place" end
+    end
+    if not boss then
+      for _, entry in ipairs(instanceID and ns.INSTANCES[instanceID] and ns.INSTANCES[instanceID].bosses or {}) do
+        local key = Key(entry[1])
+        if not killed[key] then
+          for kind in pairs(EffectiveSet("bosses", key, "kinds")) do says[kind] = says[kind] or "bosses" end
+        end
+      end
     end
   end
 
@@ -411,12 +438,12 @@ local function ReadTarget()
         for _, part in ipairs(ns.KIND_NAME_PARTS[narrow] or {}) do
           if lower:find(part, 1, true) then now[narrow], from[narrow] = true, "target" end
         end
-        if known and not now[narrow] and says[narrow] then now[narrow], from[narrow] = true, saidBy end
+        if known and not now[narrow] and says[narrow] then now[narrow], from[narrow] = true, says[narrow] end
       end
     end
   end
   if not known then
-    for kind in pairs(says) do now[kind], from[kind] = true, saidBy end
+    for kind, who in pairs(says) do now[kind], from[kind] = true, who end
   end
   kinds, kindSource = now, from
   kindHidden = enemy and not known and next(now) == nil
@@ -478,6 +505,23 @@ local function WorksOnTarget(itemID)
     if kinds[kind] then return true, kindSource[kind] end
   end
   return false
+end
+
+-- The bosses still alive here that an item is stronger against: their names, in the game's order.
+local function BossesFor(itemID)
+  local _, _, against = Needs(itemID)
+  local names = {}
+  for _, entry in ipairs(against and instanceID and ns.INSTANCES[instanceID] and ns.INSTANCES[instanceID].bosses or {}) do
+    local key = Key(entry[1])
+    local theirs = not killed[key] and EffectiveSet("bosses", key, "kinds") or {}
+    for _, kind in ipairs(against) do
+      if theirs[kind] then
+        names[#names + 1] = entry[1]
+        break
+      end
+    end
+  end
+  return names
 end
 
 -- true: the item gets a bonus now. false: it has one, not now. nil: no such item.
@@ -826,7 +870,10 @@ function ns.Instance()
   local instance = instanceID and ns.INSTANCES and ns.INSTANCES[instanceID]
   if not instance then return nil end
   local list = {}
-  for _, entry in ipairs(instance.bosses) do list[#list + 1] = { key = Key(entry[1]), name = entry[1] } end
+  for _, entry in ipairs(instance.bosses) do
+    local key = Key(entry[1])
+    list[#list + 1] = { key = key, name = entry[1], dead = killed[key] or false }
+  end
   return instance.name, list
 end
 
@@ -895,7 +942,7 @@ function ns.Summary()
   local here, biomes = {}, NamesOf(Members(active, ns.BIOME_NAMES), ns.BIOME_NAMES)
   for _, place in ipairs(seen) do here[#here + 1] = place.name end
   table.sort(here)
-  local SAID = { target = " (your target)", place = " (most of this place)",
+  local SAID = { target = " (your target)", place = " (most of this place)", bosses = " (bosses still alive here)",
     boss = boss and (" (boss: " .. bossOf[boss].name .. ")") or "" }
   local members, enemies, mixed = Members(kinds, ns.KIND_NAMES), {}, false
   for _, kind in ipairs(members) do
@@ -936,8 +983,15 @@ local function TooltipLine(tooltip, data)
   if onTarget ~= nil then
     local why
     if onTarget then
-      why = said == "target" and "active on your target"
-        or said == "boss" and ("active (boss: " .. bossOf[boss].name .. ")") or "active (most of this place)"
+      if said == "bosses" then -- no boss picked: which of those ahead it is for
+        local names = BossesFor(itemID)
+        local more = #names > 4 and (" and " .. (#names - 4) .. " more") or ""
+        for index = #names, 5, -1 do names[index] = nil end
+        why = "for bosses here (" .. table.concat(names, ", ") .. more .. ")"
+      else
+        why = said == "target" and "active on your target"
+          or said == "boss" and ("active (boss: " .. bossOf[boss].name .. ")") or "active (most of this place)"
+      end
     else
       why = kindHidden and "the game hides what your target is here" or "not active now"
     end
@@ -1091,7 +1145,7 @@ events:SetScript("OnEvent", function(self, event, name, ...)
     self:UnregisterEvent("ADDON_LOADED")
     for _, other in ipairs({ "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
       "ZONE_CHANGED_NEW_AREA", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_TARGET_CHANGED",
-      "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "ENCOUNTER_START", "ENCOUNTER_END" }) do
+      "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "ENCOUNTER_START", "ENCOUNTER_END", "BOSS_KILL" }) do
       pcall(self.RegisterEvent, self, other) -- an event this client does not have must not stop the rest
     end
     return
@@ -1103,8 +1157,17 @@ events:SetScript("OnEvent", function(self, event, name, ...)
   elseif event == "ENCOUNTER_END" then
     local _, _, _, success = ...
     if Plain(success) == 1 then -- dead: nothing to prepare for. After a wipe the boss stays, for the next try.
-      if pickedBoss == fightBoss or pickedBoss == bossOfEncounter[Plain(name)] then pickedBoss = nil end
+      local dead = bossOfEncounter[Plain(name)] or fightBoss
+      if pickedBoss == fightBoss or pickedBoss == dead then pickedBoss = nil end
       fightBoss = nil
+      if dead then killed[dead] = true end
+    end
+  elseif event == "BOSS_KILL" then -- the same news by another road
+    local dead = bossOfEncounter[Plain(name)]
+    if dead then
+      killed[dead] = true
+      if fightBoss == dead then fightBoss = nil end
+      if pickedBoss == dead then pickedBoss = nil end
     end
   end
   if event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then

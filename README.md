@@ -35,10 +35,13 @@ The settings window shows a live preview of what you pick.
 Own mappings: open the settings, pick **This place** or **An item**, click the biomes or enemy kinds that apply.
 A chip with `*` is one you changed.
 
-Bosses: inside a dungeon or raid the game hides what kind of creature your target is. The **Bosses** tab lists
-that dungeon's bosses: click the one you are about to fight and the items for its kind are marked. Once a
-fight starts the addon knows the boss by itself, and keeps it after a wipe. A `?` marks a boss whose kind
-is not set yet: click it, then click its kind.
+Bosses: inside a dungeon or raid the game hides what your target is, so the addon goes by the bosses.
+
+- Until a boss is known, an item is marked if it is strong against **any boss still alive** there, and its
+  tooltip names those bosses.
+- Once a fight starts the boss is known, and stays known after a wipe.
+- To narrow it before the pull, open the **Bosses** tab and click the boss you are about to fight.
+- A `?` marks a boss whose kind is not set yet: click it, then click its kind.
 
 ## Project
 

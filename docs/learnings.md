@@ -10,9 +10,12 @@ Client 1.60.1 (build 71309), interface 16001. Written 2026-12-05.
 4. **Own mappings** (`BiomeTrinketsDB.places` / `.items`) are laid over the lists, saved as differences only.
 5. **Mark**: runs after each redraw of the trinket menu addon's lists, and on zone, target and gear changes.
 
-Inside a dungeon the target's kind is hidden, so step 2 falls back in this order: the **boss in effect**
-(the one targeted where its name is readable, else the fight under way or last wiped on, else the one picked
-in the settings), then the place's usual kind.
+Inside a dungeon the target's kind is hidden, so step 2 falls back in this order:
+
+1. The **boss in effect**: the one targeted where its name is readable, else the fight under way or last
+   wiped on, else the one picked in the settings. If it has no kind set, the place's usual kind.
+2. With no boss in effect: the place's usual kind, and the kinds of **every boss still alive** there. An
+   item's tooltip then names the bosses it is for. Kills are kept for the run (three hours, saved).
 
 ## What the client allows
 
@@ -22,7 +25,7 @@ in the settings), then the place's usual kind.
 | Zone, subzone, instance name | Readable, in and out of combat |
 | Area name from an area ID | `C_Map.GetAreaInfo(id)`, in the client's language |
 | Target's creature type | **Hidden inside dungeons**, even out of combat. Expected readable outdoors |
-| Target's name | Its own restriction (`SecretWhenUnitNameIdentityRestricted`), not the type's. Whether it is readable in a dungeon: not yet seen (`/biome target` prints it) |
+| Target's name | Its own restriction (`SecretWhenUnitNameIdentityRestricted`), not the type's. In a dungeon it looks hidden before the pull as well: with a boss targeted in Blackrock Spire, 1.5.0 found no boss by name (a player's screenshot, 2026-12-06). `/biome target` prints it |
 | Which boss is being fought | `ENCOUNTER_START` / `ENCOUNTER_END` give the encounter's number; `GetInstanceInfo`'s 8th return is the dungeon's map number |
 | Target's rank (elite, boss) | Readable inside dungeons |
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
@@ -90,7 +93,8 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Static dotted borders | Read as "selected". Dashes that march round the edge read as "look here": the Dashes style |
 | "Troll" treated as a creature type | Kinds without a type go in `KIND_WITHIN`: name or place decides |
 | Trash in a dungeon expected to be recognised | Its type is hidden and it is no boss. Only its name (if readable: `KIND_WORDS`, `KIND_NAME_PARTS`) or the place (`PLACE_KINDS`, or the player's own mapping) can say what it is |
-| Expecting the target to say which boss it is | In a dungeon nothing may. Before the pull the boss is picked by hand (settings, Bosses); from the pull on the encounter event names it, and a wipe keeps it |
+| Expecting the target to say which boss it is | In a dungeon nothing does before the pull. So every boss still alive counts until a fight names one or the player picks one; a wipe keeps the boss |
+| Asking the player to pick the boss first | Nobody did (the first player to try it targeted the boss and waited). The default has to work with no click |
 | One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |
 | A set piece marked when one piece is worn | A set counts only at `need` pieces (`wornPieces`) |
 | A kind word anywhere in a tooltip counts | Only in a sentence that says against / fighting / damage to / as much |
