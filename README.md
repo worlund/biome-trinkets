@@ -28,6 +28,7 @@ Type `/biome` in game to check it sees where you are.
 | What the client reveals about your target | `/biome target` |
 | Tooltip line / minimap button on or off | `/biome tooltip`, `/biome minimap` |
 | Drop all your own mappings | `/biome reset` |
+| The recorder off or on, or emptied | `/biome record`, `/biome record clear` |
 
 The mark: five styles (Border, Brackets, Dashes, Glow, Dot), sizes 1 to 4, six colours, and an optional pulse.
 The settings window shows a live preview of what you pick.
@@ -35,10 +36,17 @@ The settings window shows a live preview of what you pick.
 Own mappings: open the settings, pick **This place** or **An item**, click the biomes or enemy kinds that apply.
 A chip with `*` is one you changed.
 
-Bosses: inside a dungeon or raid the game hides what kind of creature your target is. The **Bosses** tab lists
-that dungeon's bosses: click the one you are about to fight and the items for its kind are marked. Once a
-fight starts the addon knows the boss by itself, and keeps it after a wipe. A `?` marks a boss whose kind
-is not set yet: click it, then click its kind.
+Bosses: inside a dungeon or raid the game hides what your target is, so the addon goes by the bosses.
+
+- Until a boss is known, an item is marked if it is strong against **any boss still alive** there, and its
+  tooltip names those bosses.
+- Once a fight starts the boss is known, and stays known after a wipe.
+- To narrow it before the pull, open the **Bosses** tab and click the boss you are about to fight.
+- A `?` marks a boss whose kind is not set yet: click it, then click its kind.
+
+The recorder: to learn how a boss can be recognised before the pull, the addon notes what the game reveals
+about the first 60 different enemies you target inside dungeons (level, rank, what is hidden) and which fights
+it announces. The notes stay in the addon's saved settings on your computer; it then stops by itself.
 
 ## Project
 

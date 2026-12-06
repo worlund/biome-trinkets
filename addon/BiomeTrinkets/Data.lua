@@ -273,6 +273,12 @@ ns.KIND_WORDS = {
   dinosaur = { "dinosaur", "dinosaurs" },
 }
 
+-- Parts of an enemy's name that tell its kind, for kinds whose own word is not in the name: a Ravasaur is a
+-- Dinosaur. Matched anywhere in the name, so "saur" covers Ravasaur, Devilsaur and Titanosaur.
+ns.KIND_NAME_PARTS = {
+  dinosaur = { "saur", "raptor", "stegodon", "pterrordax", "diemetradon", "direhorn", "threshadon" },
+}
+
 -- Items known to be stronger against a kind: item ID -> kinds. Any other item
 -- is read from its own tooltip ("... damage to Undead enemies").
 ns.KIND_ITEMS = {
@@ -292,6 +298,7 @@ ns.PLACE_KINDS = {
   ["Zul'Gurub"] = { "troll" },
   ["Zul'Farrak"] = { "troll" },
   ["Blackrock Depths"] = { "dwarf" },
+  ["The Shaper's Terrace"] = { "dinosaur" }, -- its trash are ravasaurs, its bosses a Titanosaur and a Direhorn (2026-12-06)
 }
 
 -------------------------------------------------------------------------------
@@ -468,6 +475,8 @@ ns.BOSS_KINDS = {
   ["Patchwerk"] = { UNDEAD }, ["Grobbulus"] = { UNDEAD }, ["Gluth"] = { UNDEAD }, ["Thaddius"] = { UNDEAD },
   ["Sapphiron"] = { UNDEAD }, ["Kel'Thuzad"] = { UNDEAD },
   ["Azuregos"] = { DRAGON }, ["Lord Kazzak"] = { DEMON },
+  -- The Shaper's Terrace
+  ["Titanosaur"] = { BEAST, "dinosaur" }, ["Direhorn Matriarch"] = { BEAST, "dinosaur" },
   ["Emeriss"] = { DRAGON }, ["Lethon"] = { DRAGON }, ["Taerar"] = { DRAGON }, ["Ysondre"] = { DRAGON },
 }
 

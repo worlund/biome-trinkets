@@ -25,6 +25,7 @@ local game = {
   bags = {},        -- list of item IDs in bag 0
   tooltips = {},    -- item ID -> list of lines
   names = {},
+  now = 1700000000,
   loading = {},     -- item ID -> true: the client does not have its text yet
   requested = {},   -- item IDs the addon asked the client to load
   -- What this client calls some areas: a raid wing the English lists do not know, and two zones in German.
@@ -108,6 +109,7 @@ function GetInstanceInfo()
   return game.instance or "Eastern Kingdoms", game.instance and "party" or "none", 1, "", 5, 0, false, game.instanceMap or 0
 end
 function InCombatLockdown() return game.combat end
+function time() return game.now end
 C_Map = { GetAreaInfo = function(areaID) return game.areaNames[areaID] end }
 function GetInventoryItemID(_, slot) return game.worn[slot] end
 C_Container = {
@@ -131,6 +133,7 @@ function UnitCanAttack() return game.target ~= nil and game.target[4] ~= false e
 function UnitCreatureType() return game.target[1], game.target[2] end
 function UnitClassification() return game.target[3] end
 function UnitName() return game.target and game.target[6] end
+function UnitLevel() return game.level end
 C_TooltipInfo = {
   GetUnit = function()
     local lines = game.target and game.target[5]
@@ -640,21 +643,50 @@ Target(nil)
 
 -- Bosses: inside a dungeon the game hides what an enemy is, so each boss has kinds of its own (2026-12-06).
 menu.list = { CANNON, EMBLEM, ESSENCE } -- against Undead, Dragonkin, Trolls
-Go("Sunken Temple", "", "Sunken Temple", 109)
+local function EnterTemple() Go("Sunken Temple", "", "Sunken Temple", 109) end
+EnterTemple()
 menu:ShowItemMenu()
-Check("Sunken Temple, no boss known: no creature item marked", Marked(list[1]) or Marked(list[2]) or Marked(list[3]), false)
+-- No boss in effect: before the pull the game names nothing, so every boss still alive counts.
+Check("no boss picked: an item for bosses ahead is marked (Dragonkin)", Marked(list[2]), true)
+Check("and one for other bosses ahead (Trolls)", Marked(list[3]), true)
+Check("but not one that no boss here is (Undead)", Marked(list[1]), false)
+Check("the tooltip names the bosses it is for", Tooltip(ESSENCE)[1].text,
+  "Bonus against Trolls: for bosses here (Jammal'an the Prophet, Atal'ai Defenders, Jammal'an and Ogom)")
+Check("more than four are counted, not listed", Tooltip(EMBLEM)[1].text,
+  "Bonus against Dragonkin: for bosses here (Dreamscythe, Weaver, Shade of Eranikus, Dreamscythe and Weaver and 3 more)")
+printed = {}
+SlashCmdList.BIOMETRINKETS("")
+Check("status says where the enemies come from", printed[3], "  enemies: Dragonkin, Humanoids, Trolls (bosses still alive here)")
+-- A fight names its boss, and then only that boss counts.
 Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
 Check("the fight with Hazzas starts: the Dragonkin item is marked", Marked(list[2]), true)
 Check("its tooltip names the boss", Tooltip(EMBLEM)[1].text, "Bonus against Dragonkin: active (boss: Hazzas)")
-Check("the Troll item is not", Marked(list[3]), false)
+Check("the Troll item is not: one boss is in effect now", Marked(list[3]), false)
 Fire("ENCOUNTER_END", 3585, "Hazzas", 1, 5, 0)
-Check("a wipe: still marked, for the next try", Marked(list[2]), true)
+Check("a wipe: the boss stays in effect, for the next try", Marked(list[3]), false)
 Fire("ENCOUNTER_END", 3585, "Hazzas", 1, 5, 1)
-Check("the boss dies: no longer marked", Marked(list[2]), false)
+Check("the boss dies: the others ahead count again", Marked(list[3]), true)
+Check("and the dead one is off the list", Tooltip(EMBLEM)[1].text,
+  "Bonus against Dragonkin: for bosses here (Dreamscythe, Weaver, Shade of Eranikus, Dreamscythe and Weaver and 2 more)")
 Fire("ENCOUNTER_START", 490, "Morphaz", 1, 5)
-Check("the same boss under another game mode's encounter number", Marked(list[2]), true)
+Check("a boss under another game mode's encounter number", Tooltip(EMBLEM)[1].text, "Bonus against Dragonkin: active (boss: Morphaz)")
 Fire("ENCOUNTER_START", 999999, "Somebody New", 1, 5)
-Check("an encounter no list knows: nothing claimed", Marked(list[2]), false)
+Check("an encounter no list knows: the bosses ahead count", Marked(list[3]), true)
+-- Kills thin the list out: with every Troll boss dead the Troll item has no use left here.
+Fire("ENCOUNTER_END", 3589, "Jammal'an the Prophet", 1, 5, 1)
+Check("one Troll boss dead: two to go", Tooltip(ESSENCE)[1].text, "Bonus against Trolls: for bosses here (Atal'ai Defenders, Jammal'an and Ogom)")
+Fire("BOSS_KILL", 2954, "Atal'ai Defenders")
+Fire("BOSS_KILL", 2957, "Jammal'an and Ogom")
+Check("every Troll boss dead (two reported as kills only): the Troll item is not marked", Marked(list[3]), false)
+-- The run is kept: across a reload (it is saved), and when you walk out and back in.
+Check("the kills are saved with the settings", BiomeTrinketsDB.run.killed.jammalantheprophet, true)
+Go("Wetlands")
+EnterTemple()
+Check("back inside soon after: the same run, the dead stay dead", Marked(list[3]), false)
+Go("Wetlands")
+game.now = game.now + 4 * 3600
+EnterTemple()
+Check("hours later: a new run, everyone is alive again", Marked(list[3]), true)
 -- Where a target's name can be read, targeting the boss is enough.
 Target({ SECRET, SECRET_ID, "elite", true, SECRET, "Jammal'an the Prophet" })
 Check("a boss targeted by name: its kinds (a Troll)", Marked(list[3]), true)
@@ -664,11 +696,85 @@ SlashCmdList.BIOMETRINKETS("")
 Check("status: the enemies come from the boss", printed[3], "  enemies: Humanoids, Trolls (boss: Jammal'an the Prophet)")
 Check("status: the boss and why", printed[4], "  boss: Jammal'an the Prophet (your target)")
 Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
-Check("name hidden too: nothing claimed", Marked(list[3]), false)
+Check("its name hidden too: the bosses ahead count", Marked(list[2]) and Marked(list[3]), true)
 Target(nil)
 Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
 Go("Wetlands")
-Check("leaving the dungeon forgets the boss", Marked(list[2]), false)
+Check("leaving the dungeon: nothing of it carries over", Marked(list[2]) or Marked(list[3]), false)
+game.now = game.now + 4 * 3600
+
+-- A kind told by the enemy's name, even where the game hides its type (The Shaper's Terrace, 2026-12-06).
+local EYEBALL = 280032 -- Bolt's Charged Eyeball: 3 times as much damage to Dinosaurs
+menu.list = { EYEBALL, CANNON }
+Go("Uldaman", "", "Uldaman", 70)
+menu:ShowItemMenu()
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, "Ravasaur Juvenile" })
+Check("type hidden, name readable: a Ravasaur is a Dinosaur", Marked(list[1]), true)
+Check("the tooltip credits the target", Tooltip(EYEBALL)[1].text, "Bonus against Dinosaurs: active on your target")
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, "Stonevault Brawler" })
+Check("a name that says nothing: not marked", Marked(list[1]), false)
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, SECRET })
+Check("name hidden as well: not marked", Marked(list[1]), false)
+Target({ "Beast", 1, "normal", true, nil, "Venomhide Ravasaur" })
+Check("type readable too: still a Dinosaur", Marked(list[1]), true)
+Target({ "Humanoid", 7, "normal", true, nil, "Witherbark Troll" })
+Check("a Troll is no Dinosaur", Marked(list[1]), false)
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, "Skeletal Troll" })
+Check("type hidden: a kind's own word in the name counts too", Tooltip(ESSENCE)[1].text, "Bonus against Trolls: active on your target")
+Target(nil)
+-- The dungeon made of them.
+Go("The Shaper's Terrace", "", "The Shaper's Terrace", 3001)
+Check("The Shaper's Terrace, nothing targeted: the Dinosaur item is marked", Marked(list[1]), true)
+Check("and nothing for Undead", Marked(list[2]), false)
+Target({ SECRET, SECRET_ID, "normal", true, SECRET, SECRET })
+Check("an enemy there whose name and type are hidden: still marked, by the place", Marked(list[1]), true)
+Target(nil)
+Go("Wetlands")
+
+-- The recorder: what the game reveals about an enemy targeted in a dungeon, noted in the saved settings.
+local probe = BiomeTrinketsDB.probe
+probe.targets, probe.events, probe.last = {}, {}, nil
+Go("Wetlands")
+Target({ "Beast", 1, "normal", true, nil, "Young Wetlands Crocolisk" })
+Check("outside a dungeon nothing is noted", #probe.targets, 0)
+Go("Blackrock Spire", "Tazz'Alaor", "Blackrock Spire", 229)
+game.level = 59
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("an enemy targeted in a dungeon is noted", #probe.targets, 1)
+Check("what is hidden is noted as hidden, never kept", probe.targets[1].name == "hidden" and probe.targets[1].kind == "hidden", true)
+Check("what can be read is kept (rank)", probe.targets[1].rank, "elite")
+Check("what can be read is kept (level)", probe.targets[1].level, 59)
+Check("with where it was", probe.targets[1].map == 229 and probe.targets[1].sub == "Tazz'Alaor", true)
+Target(nil)
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("the same enemy again adds nothing", #probe.targets, 1)
+game.level = 57
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("a different one does", #probe.targets, 2)
+Fire("ENCOUNTER_START", 269, "War Master Voone", 1, 5)
+Check("a fight starting is noted", probe.events[1].event == "ENCOUNTER_START" and probe.events[1].id == 269, true)
+Check("and what was targeted at the pull", #probe.targets == 3 and probe.targets[3].why, "pull")
+Fire("ENCOUNTER_END", 269, "War Master Voone", 1, 5, 1)
+Check("and its end, with how it went", probe.events[2].success, 1)
+Target(nil)
+SlashCmdList.BIOMETRINKETS("record")
+Check("/biome record turns it off", probe.off, true)
+game.level = 60
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("off: nothing more is noted", #probe.targets, 3)
+SlashCmdList.BIOMETRINKETS("record")
+Check("/biome record again turns it on", probe.off, nil)
+for level = 1, 70 do
+  game.level = level
+  Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+end
+Check("it stops by itself at sixty", #probe.targets, 60)
+SlashCmdList.BIOMETRINKETS("record clear")
+Check("/biome record clear empties it", #BiomeTrinketsDB.probe.targets + #BiomeTrinketsDB.probe.events, 0)
+SlashCmdList.BIOMETRINKETS("record")
+Target(nil)
+game.now = game.now + 4 * 3600
+Go("Wetlands")
 
 -- The settings window ---------------------------------------------------------
 local function Click(widget, ...) widget.scripts.OnClick(widget, ...) end
@@ -856,6 +962,7 @@ Check("the window follows", panel.note.text, "Built-in lists in use")
 
 -- The Bosses tab: click the boss you are about to fight; fix its kind where it is wrong or not set.
 menu.list = { CANNON, EMBLEM, ESSENCE }
+game.now = game.now + 4 * 3600
 Go("Sunken Temple", "", "Sunken Temple", 109)
 menu:ShowItemMenu()
 Click(panel.tabs.bosses)
@@ -868,15 +975,17 @@ Check("the tab lists this dungeon's bosses", BossChip("Hazzas") ~= nil and BossC
 Check("a boss nobody has set a kind for carries a ?", BossChip("Atal'alarion").label, "Atal'alarion ?")
 Check("one with a kind does not", BossChip("Hazzas").label, "Hazzas")
 Check("the biome chips make way for the list", panel.biomes.marsh.shown, false)
-Check("nothing picked yet: no kind lit", panel.kinds.dragonkin.on, false)
+Check("nothing picked: the window says every boss counts", panel.name.text:find("Every boss still alive counts", 1, true) ~= nil, true)
+Check("nothing picked: no kind lit", panel.kinds.dragonkin.on, false)
 Click(BossChip("Hazzas"))
 Check("picked: its chip is lit", BossChip("Hazzas").on, true)
 Check("picked: its kind is lit", panel.kinds.dragonkin.on, true)
-Check("picked: the Dragonkin item is marked before any fight", Marked(list[2]), true)
+Check("picked: the Dragonkin item is marked", Marked(list[2]), true)
+Check("picked: narrowed to that boss, so the Troll item is not", Marked(list[3]), false)
 Check("the window says what holds", panel.name.text:find("picked", 1, true) ~= nil, true)
 -- A boss with no kind set: set it by hand.
 Click(BossChip("Atal'alarion"))
-Check("an unset boss picked: nothing marked", Marked(list[1]) or Marked(list[2]) or Marked(list[3]), false)
+Check("an unset boss picked: nothing marked, the other bosses do not fill in", Marked(list[1]) or Marked(list[2]) or Marked(list[3]), false)
 Click(panel.kinds.undead)
 Check("its kind set by hand: saved under the boss", db.bosses.atalalarion.kinds.undead, true)
 Check("and the Undead item is marked", Marked(list[1]), true)
@@ -889,13 +998,15 @@ Check("the Dragonkin item is no longer marked", Marked(list[2]), false)
 Click(panel.reset)
 Check("reset: the built-in kind is back", Marked(list[2]), true)
 Click(BossChip("Hazzas"))
-Check("clicking the picked boss again takes the pick back", Marked(list[2]), false)
+Check("clicking the picked boss again takes the pick back: every boss counts again", Marked(list[3]), true)
 -- A fight overrules the pick, and a kill clears it.
 Click(BossChip("Atal'alarion"))
 Fire("ENCOUNTER_START", 3585, "Hazzas", 1, 5)
 Check("the fight under way wins over the pick", BossChip("Hazzas").on and not BossChip("Atal'alarion").on, true)
 Fire("ENCOUNTER_END", 3585, "Hazzas", 1, 5, 1)
 Check("after the kill the pick holds again", BossChip("Atal'alarion").on, true)
+Check("the dead boss's chip is dimmed", BossChip("Hazzas").alpha, 0.35)
+Check("a live one's is not", BossChip("Morphaz").alpha, 1)
 Fire("ENCOUNTER_START", 3582, "Atal'alarion", 1, 5)
 Fire("ENCOUNTER_END", 3582, "Atal'alarion", 1, 5, 1)
 Check("killing the picked boss clears the pick", BossChip("Atal'alarion").on, false)

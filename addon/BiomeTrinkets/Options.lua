@@ -113,6 +113,7 @@ local function ShowBosses(bosses, current)
     chip.bossKey = entry.key
     chip.label = entry.name .. (next(ns.Effective("bosses", entry.key, "kinds")) and "" or " ?")
     chip:SetState(entry.key == current, ns.HasOwn("bosses", entry.key))
+    chip:SetAlpha(entry.dead and 0.35 or 1) -- dead in this run: no longer counted
     chip:Show()
   end
   for index = #bosses + 1, #panel.bossChips do panel.bossChips[index]:Hide() end
@@ -156,7 +157,8 @@ local function Update()
     local key, how = ns.Boss()
     local why = { target = "your target", fight = "this fight", picked = "picked: until it dies or you leave" }
     panel.name:SetText(not instance and "No boss list for this place"
-      or key and (name .. "  |cff808080(" .. why[how] .. ")|r") or "Click the boss you are about to fight")
+      or key and (name .. "  |cff808080(" .. why[how] .. ")|r")
+      or "Every boss still alive counts.\nClick the one you are about to fight to narrow it.")
     panel.kindsLabel:SetText("THIS BOSS IS")
     panel.biomesLabel:SetText(instance and ("BOSSES OF " .. instance:upper()) or "BOSSES")
     upper = ShowBosses(bosses or {}, key)
