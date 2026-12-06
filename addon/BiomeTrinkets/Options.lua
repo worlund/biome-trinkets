@@ -340,6 +340,13 @@ local function BuildSettings(parent)
   panel.minimap:SetPoint("LEFT", panel.creature, "RIGHT", 4, 0)
   panel.card:SetPoint("LEFT", panel.minimap, "RIGHT", 4, 0)
   y = y - ROW
+  -- The card can be dragged anywhere; this brings it back when it is lost under something or off screen.
+  rowLabel("Card")
+  panel.cardPlace = Chip(parent, "Put it back at its first place", 180, function()
+    if ns.ResetCard then ns.ResetCard() end
+  end)
+  panel.cardPlace:SetPoint("TOPLEFT", parent, "TOPLEFT", PAD + LABEL, y)
+  y = y - ROW
   panel.settingsHeight = -y
 end
 

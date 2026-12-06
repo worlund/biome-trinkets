@@ -55,6 +55,7 @@ The marks show which items have a bonus. This part says what to put on, and does
 | The window (pages: Plan, Mappings, Settings) | minimap button |
 | Straight to a page | `/biome setups` (Plan), `/biome config` (Settings) |
 | The next-boss card on or off | `/biome card`, or its chip on the Settings page |
+| The card lost under something | Settings page: **Put it back at its first place**, then drag it where you want it |
 | What the client reveals about your target | `/biome target` |
 | Tooltip line / minimap button on or off | `/biome tooltip`, `/biome minimap` |
 | Drop all your own mappings | `/biome reset` |

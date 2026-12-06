@@ -1489,6 +1489,13 @@ do
   Check("the Next-boss card chip turns the card off", setups.card.show == false and panel.card.on == false, true)
   Click(panel.card)
   Check("and on", setups.card.show == true and panel.card.on == true, true)
+  card.scripts.OnDragStop(card)
+  Check("the card dragged: where it was let go is kept", setups.card.x == 0 and setups.card.y == 0, true)
+  card.point, printed = nil, {}
+  Click(panel.cardPlace)
+  Check("the chip under it forgets that", setups.card.x == nil and setups.card.point == nil, true)
+  Check("and puts the card back at its first place at once", card.point[2] == 280 and card.point[3] == -20, true)
+  Check("saying so", printed[1]:find("back at its first place", 1, true) ~= nil, true)
   game.worn, game.bags = worn, bags
 end
 setups.list = {}

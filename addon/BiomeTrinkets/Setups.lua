@@ -314,10 +314,24 @@ local function ShowBossList()
   bossList:Show()
 end
 
+-- Where the card is: where you dragged it, else beside the middle of the screen. Not under your character:
+-- that is where bars and timers of other addons sit, and the card was lost among them (seen in game).
+local function PlaceCard()
+  card:ClearAllPoints()
+  card:SetPoint(db.card.point or "CENTER", UIParent, db.card.relPoint or "CENTER", db.card.x or 280, db.card.y or -20)
+end
+
+-- Forgets where the card was dragged to: for one lost off screen or under something.
+function ns.ResetCard()
+  db.card.point, db.card.relPoint, db.card.x, db.card.y = nil, nil, nil, nil
+  if card then PlaceCard() end
+  print(ns.TITLE .. "the card is back at its first place, right of the middle of the screen")
+end
+
 local function BuildCard()
   card = CreateFrame("Frame", "BiomeTrinketsCard", UIParent, "BackdropTemplate")
   card:SetSize(236, 74)
-  card:SetFrameStrata("MEDIUM")
+  card:SetFrameStrata("HIGH") -- over action bars and other addons' frames: it is there to be seen
   card:SetClampedToScreen(true)
   Backdrop(card)
   card:EnableMouse(true)
@@ -329,7 +343,7 @@ local function BuildCard()
     local point, _, relPoint, x, y = self:GetPoint()
     db.card.point, db.card.relPoint, db.card.x, db.card.y = point, relPoint, x, y
   end)
-  card:SetPoint(db.card.point or "CENTER", UIParent, db.card.relPoint or "CENTER", db.card.x or 0, db.card.y or -180)
+  PlaceCard()
 
   card.label = Text(card, 9, 0.5, 0.5, 0.5)
   card.label:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -8)
