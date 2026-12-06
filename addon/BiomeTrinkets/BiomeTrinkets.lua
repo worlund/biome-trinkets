@@ -44,6 +44,7 @@ local function Defaults()
     items = {},            -- item ID   -> { name, biomes = { ... }, kinds = { ... } }
     bosses = {},           -- boss key  -> { name, kinds = { ... } }
     run = {},              -- the dungeon run under way: { instance, at, killed = { boss key = true } }
+    probe = {},            -- the recorder's notes: { off, targets = { ... }, events = { ... } }
   }
 end
 
@@ -1094,6 +1095,79 @@ local function TargetInfo()
   print("  name: " .. show((UnitName("target")))) -- a boss is known by it where it can be read
 end
 
+-------------------------------------------------------------------------------
+-- The recorder
+-------------------------------------------------------------------------------
+-- What the game still tells an addon about an enemy targeted inside a dungeon
+-- or raid, and which fights it announces. Nobody outside Blizzard documents
+-- this for WoW Forever, and recognising a boss before the pull depends on it.
+-- Kept in the saved settings, on this computer only: the first RECORD_MAX
+-- different enemies and RECORD_MAX fight events, then it stops by itself.
+-- /biome record turns it off or on, /biome record clear empties it.
+local RECORD_MAX = 60
+local recordModel -- a model frame nobody sees: asked which model the target has
+
+-- A value as it can be saved: itself, or the word for why not.
+local function Reveal(value)
+  if issecretvalue and issecretvalue(value) then return "hidden" end
+  if value == nil then return "nil" end
+  if type(value) == "table" or type(value) == "function" or type(value) == "userdata" then return type(value) end
+  return value
+end
+
+local function Record(why)
+  local probe = db.probe
+  if probe.off or #probe.targets >= RECORD_MAX or not Plain((IsInInstance())) then return end
+  if not (Plain(UnitExists("target")) and Plain(UnitCanAttack("player", "target"))) then return end
+  local entry = { why = why, map = instanceID or 0, sub = Reveal(GetSubZoneText()),
+    combat = (InCombatLockdown and InCombatLockdown()) and true or false }
+  local function read(key, fn, ...)
+    if type(fn) ~= "function" then return end
+    local ok, first, second = pcall(fn, ...)
+    entry[key] = ok and Reveal(first) or "error"
+    if ok and second ~= nil then entry[key .. "2"] = Reveal(second) end
+  end
+  read("name", UnitName, "target")
+  read("kind", UnitCreatureType, "target")
+  read("family", UnitCreatureFamily, "target")
+  read("rank", UnitClassification, "target")
+  read("level", UnitLevel, "target")
+  read("healthMax", UnitHealthMax, "target")
+  read("health", UnitHealth, "target")
+  read("powerType", UnitPowerType, "target")
+  read("powerMax", UnitPowerMax, "target")
+  read("sex", UnitSex, "target")
+  read("bossMob", UnitIsBossMob, "target")
+  read("guid", UnitGUID, "target")
+  read("boss1", UnitExists, "boss1")
+  read("model", function()
+    recordModel = recordModel or CreateFrame("PlayerModel")
+    recordModel:SetUnit("target")
+    return recordModel:GetModelFileID()
+  end)
+  read("tip", function()
+    local data = C_TooltipInfo.GetUnit("target")
+    return Reveal(data.lines[1].leftText), Reveal(data.lines[2].leftText)
+  end)
+  -- The same enemy looked at twice in a row tells nothing new.
+  local parts = {}
+  for key, value in pairs(entry) do parts[#parts + 1] = key .. "=" .. tostring(value) end
+  table.sort(parts)
+  local same = table.concat(parts, ";")
+  if same == probe.last then return end
+  probe.last = same
+  entry.at = time and time() or 0
+  probe.targets[#probe.targets + 1] = entry
+end
+
+-- A fight starting or ending, as the game announces it (if it does).
+local function RecordEvent(event, id, name, _, _, success)
+  local probe = db.probe
+  if probe.off or #probe.events >= RECORD_MAX then return end
+  probe.events[#probe.events + 1] = { event = event, id = Reveal(id), name = Reveal(name), success = Reveal(success),
+    map = instanceID or 0, sub = Reveal(GetSubZoneText()), at = time and time() or 0 }
+end
+
 SLASH_BIOMETRINKETS1 = "/biome"
 SLASH_BIOMETRINKETS2 = "/biometrinkets"
 SlashCmdList.BIOMETRINKETS = function(message)
@@ -1111,6 +1185,16 @@ SlashCmdList.BIOMETRINKETS = function(message)
     print(TITLE .. "minimap button " .. (db.minimap.hide and "hidden" or "shown"))
     if ns.ApplyMinimap then ns.ApplyMinimap() end
     Refresh()
+  elseif command == "record" then
+    local probe = db.probe
+    if (message or ""):lower():find("clear", 1, true) then
+      probe.targets, probe.events, probe.last = {}, {}, nil
+      print(TITLE .. "the recorder's notes are emptied")
+    else
+      probe.off = not probe.off or nil
+      print(TITLE .. "recording what the game reveals about enemies in dungeons: " .. (probe.off and "off" or "on")
+        .. (" (%d enemies, %d fight events noted; it stops at %d)"):format(#probe.targets, #probe.events, RECORD_MAX))
+    end
   elseif command == "reset" then
     db.places, db.items, db.bosses = {}, {}, {}
     print(TITLE .. "your own mappings are gone; the built-in lists are back in use")
@@ -1140,6 +1224,8 @@ events:SetScript("OnEvent", function(self, event, name, ...)
     if not ns.COLORS[db.color] then db.color = "green" end
     if not ns.STYLE_NAMES[db.style] then db.style = "border" end
     db.size = math.max(1, math.min(ns.MAX_SIZE, math.floor(db.size)))
+    if type(db.probe.targets) ~= "table" then db.probe.targets = {} end
+    if type(db.probe.events) ~= "table" then db.probe.events = {} end
     NameAreas()
     HookTooltips()
     self:UnregisterEvent("ADDON_LOADED")
@@ -1152,6 +1238,10 @@ events:SetScript("OnEvent", function(self, event, name, ...)
   end
   -- PLAYER_REGEN_ENABLED: marks that had to wait for the end of combat, and a
   -- target whose kind was hidden during it.
+  if event == "ENCOUNTER_START" or event == "ENCOUNTER_END" or event == "BOSS_KILL" then
+    RecordEvent(event, name, ...)
+    if event == "ENCOUNTER_START" then Record("pull") end
+  end
   if event == "ENCOUNTER_START" then
     fightBoss = bossOfEncounter[Plain(name)] -- name: here the encounter's number
   elseif event == "ENCOUNTER_END" then
@@ -1177,4 +1267,5 @@ events:SetScript("OnEvent", function(self, event, name, ...)
   end
   if event == "PLAYER_LOGIN" and ns.OnLogin then ns.OnLogin() end -- every addon is loaded by now
   Refresh()
+  if event == "PLAYER_TARGET_CHANGED" then Record("target") end
 end)

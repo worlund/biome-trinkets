@@ -133,6 +133,7 @@ function UnitCanAttack() return game.target ~= nil and game.target[4] ~= false e
 function UnitCreatureType() return game.target[1], game.target[2] end
 function UnitClassification() return game.target[3] end
 function UnitName() return game.target and game.target[6] end
+function UnitLevel() return game.level end
 C_TooltipInfo = {
   GetUnit = function()
     local lines = game.target and game.target[5]
@@ -728,6 +729,51 @@ Check("and nothing for Undead", Marked(list[2]), false)
 Target({ SECRET, SECRET_ID, "normal", true, SECRET, SECRET })
 Check("an enemy there whose name and type are hidden: still marked, by the place", Marked(list[1]), true)
 Target(nil)
+Go("Wetlands")
+
+-- The recorder: what the game reveals about an enemy targeted in a dungeon, noted in the saved settings.
+local probe = BiomeTrinketsDB.probe
+probe.targets, probe.events, probe.last = {}, {}, nil
+Go("Wetlands")
+Target({ "Beast", 1, "normal", true, nil, "Young Wetlands Crocolisk" })
+Check("outside a dungeon nothing is noted", #probe.targets, 0)
+Go("Blackrock Spire", "Tazz'Alaor", "Blackrock Spire", 229)
+game.level = 59
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("an enemy targeted in a dungeon is noted", #probe.targets, 1)
+Check("what is hidden is noted as hidden, never kept", probe.targets[1].name == "hidden" and probe.targets[1].kind == "hidden", true)
+Check("what can be read is kept (rank)", probe.targets[1].rank, "elite")
+Check("what can be read is kept (level)", probe.targets[1].level, 59)
+Check("with where it was", probe.targets[1].map == 229 and probe.targets[1].sub == "Tazz'Alaor", true)
+Target(nil)
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("the same enemy again adds nothing", #probe.targets, 1)
+game.level = 57
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("a different one does", #probe.targets, 2)
+Fire("ENCOUNTER_START", 269, "War Master Voone", 1, 5)
+Check("a fight starting is noted", probe.events[1].event == "ENCOUNTER_START" and probe.events[1].id == 269, true)
+Check("and what was targeted at the pull", #probe.targets == 3 and probe.targets[3].why, "pull")
+Fire("ENCOUNTER_END", 269, "War Master Voone", 1, 5, 1)
+Check("and its end, with how it went", probe.events[2].success, 1)
+Target(nil)
+SlashCmdList.BIOMETRINKETS("record")
+Check("/biome record turns it off", probe.off, true)
+game.level = 60
+Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+Check("off: nothing more is noted", #probe.targets, 3)
+SlashCmdList.BIOMETRINKETS("record")
+Check("/biome record again turns it on", probe.off, nil)
+for level = 1, 70 do
+  game.level = level
+  Target({ SECRET, SECRET_ID, "elite", true, SECRET, SECRET })
+end
+Check("it stops by itself at sixty", #probe.targets, 60)
+SlashCmdList.BIOMETRINKETS("record clear")
+Check("/biome record clear empties it", #BiomeTrinketsDB.probe.targets + #BiomeTrinketsDB.probe.events, 0)
+SlashCmdList.BIOMETRINKETS("record")
+Target(nil)
+game.now = game.now + 4 * 3600
 Go("Wetlands")
 
 -- The settings window ---------------------------------------------------------

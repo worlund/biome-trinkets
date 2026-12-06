@@ -26,7 +26,8 @@ Inside a dungeon the target's kind is hidden, so step 2 falls back in this order
 | Area name from an area ID | `C_Map.GetAreaInfo(id)`, in the client's language |
 | Target's creature type | **Hidden inside dungeons**, even out of combat. Expected readable outdoors |
 | Target's name | Its own restriction (`SecretWhenUnitNameIdentityRestricted`), not the type's. In a dungeon it looks hidden before the pull as well: with a boss targeted in Blackrock Spire, 1.5.0 found no boss by name (a player's screenshot, 2026-12-06). `/biome target` prints it |
-| Which boss is being fought | `ENCOUNTER_START` / `ENCOUNTER_END` give the encounter's number; `GetInstanceInfo`'s 8th return is the dungeon's map number |
+| Which boss is being fought | `ENCOUNTER_START` / `ENCOUNTER_END` give the encounter's number; `GetInstanceInfo`'s 8th return is the dungeon's map number. Not yet seen firing in a Forever dungeon |
+| What else a dungeon target reveals (level, health, model...) | Unknown. The recorder notes it in `BiomeTrinketsDB.probe`: read that file after a dungeon run, then build on what is really there |
 | Target's rank (elite, boss) | Readable inside dungeons |
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
 | Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText`. Incomplete until the item is loaded |
