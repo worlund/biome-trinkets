@@ -3,9 +3,10 @@
 -- The marks say which of your items have a bonus. This says what to wear:
 --   * A setup is two trinkets with what it is for: kinds of enemy, biomes,
 --     bosses tied to it.
---   * The Setups window is a plan for one dungeon or raid: a row a boss, with
---     what it is and what you would wear against it. What is suggested there
---     is saved as setups in one click.
+--   * The Plan page of the window is for one dungeon or raid: a row a boss,
+--     with what it is and what you would wear against it. What is suggested
+--     there is saved as setups in one click. Under it every trinket you own,
+--     lit where it has a bonus for what is picked.
 --   * The card is a small window you can move. In a dungeon or raid it names
 --     the next boss, shows the setup for it, and one click puts it on. It
 --     speaks up on a ready check or a pull countdown if it is not on.
@@ -23,10 +24,10 @@ local BIOME_ORDER = { "forest", "marsh", "wasteland", "desert", "snowy", "mounta
   "volcanic" }
 
 local db          -- BiomeTrinketsDB.setups
-local card, window, bossList, instanceList, trinketList, rules
-local chosenInstance -- the dungeon or raid picked in the Setups window; nothing: the one you are in
+local card, window, bossList, instanceList, rules
+local chosenInstance -- the dungeon or raid picked on the Plan page; nothing: the one you are in
 local lastInstance   -- the one you were in when that was picked: walking in or out lets go of the pick
-local editing = 1 -- which setup the window shows
+local editing = 1 -- which setup the Plan page shows
 local waiting     -- { item, item }: asked for in combat, put on when it ends
 
 local function Plain(value)
@@ -104,23 +105,29 @@ local function OwnedTrinkets()
   return order
 end
 
--- Your trinkets with a bonus against these kinds, in these biomes or in these places (key -> name): those
--- against the kinds first.
-local function Suggest(kinds, biomes, where)
-  local forKind, forBiome = {}, {}
-  for _, itemID in ipairs(OwnedTrinkets()) do
-    local itemBiomes, itemPlaces, against = ns.ItemNeeds(itemID)
-    local hit
-    for _, kind in ipairs(against or {}) do hit = hit or kinds[kind] end
-    if hit then
-      forKind[#forKind + 1] = itemID
-    else
-      for _, biome in ipairs(itemBiomes or {}) do hit = hit or biomes[biome] end
-      for place in pairs(itemPlaces or {}) do hit = hit or (where or {})[place] end
-      if hit then forBiome[#forBiome + 1] = itemID end
-    end
+-- An item's bonus against these kinds, in these biomes or in these places (key -> name): 2 for a kind, 1 for
+-- a biome or a place, nothing for none.
+local function Bonus(itemID, kinds, biomes, where)
+  local itemBiomes, itemPlaces, against = ns.ItemNeeds(itemID)
+  for _, kind in ipairs(against or {}) do
+    if kinds[kind] then return 2 end
   end
-  for _, itemID in ipairs(forBiome) do forKind[#forKind + 1] = itemID end
+  for _, biome in ipairs(itemBiomes or {}) do
+    if biomes[biome] then return 1 end
+  end
+  for place in pairs(itemPlaces or {}) do
+    if (where or {})[place] then return 1 end
+  end
+end
+
+-- Your trinkets with a bonus there: those against the kinds first.
+local function Suggest(kinds, biomes, where)
+  local forKind, forPlace = {}, {}
+  for _, itemID in ipairs(OwnedTrinkets()) do
+    local bonus = Bonus(itemID, kinds, biomes, where)
+    if bonus == 2 then forKind[#forKind + 1] = itemID elseif bonus then forPlace[#forPlace + 1] = itemID end
+  end
+  for _, itemID in ipairs(forPlace) do forKind[#forKind + 1] = itemID end
   return forKind
 end
 
@@ -222,6 +229,14 @@ local function ItemButton(parent, size, onClick)
   button.icon:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
   button.icon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
   button.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  button.edge = button:CreateTexture(nil, "BACKGROUND", nil, -1) -- under the picture, a line wider: a frame
+  button.edge:SetAllPoints(button)
+  button.edge:Hide()
+  function button:SetEdge(on)
+    local color = ns.Accent()
+    self.edge:SetColorTexture(color[1], color[2], color[3], 1)
+    self.edge:SetShown(on and true or false)
+  end
   function button:SetItem(itemID)
     self.itemID = itemID
     self.icon:SetTexture(itemID and C_Item.GetItemIconByID(itemID) or nil)
@@ -239,10 +254,10 @@ local function ItemButton(parent, size, onClick)
   return button
 end
 
-local UpdateCard, UpdateWindow
+local UpdateCard
 
 local function Changed()
-  ns.Refresh() -- marks, the settings window, and through its listeners the card and this window
+  ns.Refresh() -- the marks, the window with its pages, and through the listeners the card
 end
 
 -------------------------------------------------------------------------------
@@ -314,7 +329,7 @@ local function BuildCard()
   end)
   card.close = Chip(card, "x", 16, function() ns.ToggleCard() end)
   card.close:SetPoint("TOPRIGHT", card, "TOPRIGHT", -6, -6)
-  card.gear = Chip(card, "Setups", 44, function() ns.ToggleSetups() end)
+  card.gear = Chip(card, "Plan", 36, function() ns.Open("plan", true) end)
   card.gear:SetPoint("RIGHT", card.close, "LEFT", -4, 0)
 
   card.items = {}
@@ -387,14 +402,25 @@ function ns.ToggleCard()
 end
 
 -------------------------------------------------------------------------------
--- The Setups window
+-- The Plan page
 -------------------------------------------------------------------------------
--- A plan for one dungeon or raid, read off the data: a row a boss, with what it is and what you would wear
--- against it. Under the rows your setups. What a setup is for is told in one line; the chips that set its
--- kinds and biomes by hand open at the side, and only when asked for ("Advanced").
-local WIDTH, LINE = 500, 20
+-- A page of the window (Options.lua), for one dungeon or raid, read off the data:
+--   * a row a boss: what it is, and what you would wear against it. A click picks the boss.
+--   * your setups, and the one in view: its two trinkets, its name, what it is for in a line.
+--   * every trinket you wear or carry. Lit: a bonus for what is picked (the boss; else what the setup in
+--     view is for; else anywhere in the dungeon). A click puts one in the setup, or takes it out.
+-- The chips that set a setup's kinds and biomes by hand open at the side, only when asked for ("Advanced").
+local WIDTH, LINE = ns.UI.WIDTH, 20
+local PAD = ns.UI.PAD -- the page's gutter is the window's; the card above keeps its own
 local NAME_MAX = 24
+local TRAY, TRAY_ROW, TRAY_MAX = 28, 14, 42 -- a trinket in the tray: its size, how many to a row, how many at most
 local KIND_ORDER = ns.UI.KIND_ORDER
+local chosenBoss -- the boss picked on the page
+local armed = 1  -- the square the next trinket goes in when both are taken
+
+local function Redraw()
+  ns.UI.Update()
+end
 
 local function Current()
   local list = Setups()
@@ -419,7 +445,7 @@ local function Names(set, order, names)
   return out
 end
 
--- The dungeon or raid whose bosses the window lists: the one picked there, else the one you are in.
+-- The dungeon or raid whose bosses the page lists: the one picked there, else the one you are in.
 local function ViewedInstance()
   local _, _, here = ns.Instance()
   if here ~= lastInstance then chosenInstance, lastInstance = nil, here end
@@ -489,24 +515,41 @@ local function MakeAll()
   Changed()
 end
 
--- A click on a boss ties the setup in view to it, and no other; again lets go. With no setup yet, one is made
--- out of what is suggested against that boss.
-local function Tie(bossKey)
-  local setup = Current()
-  if not setup then
-    local instance, _, id = ViewedInstance()
-    local biomes, where = ViewedPlace(id)
-    if not MakeFor(bossKey, biomes, where, instance) then NewSetup().bosses[bossKey] = true end
-    Changed()
-    return
-  end
-  local tied = setup.bosses[bossKey]
+-- A boss tied to a setup, and so to no other.
+local function TieTo(setup, bossKey)
   for _, other in ipairs(Setups()) do other.bosses[bossKey] = nil end
-  if not tied then setup.bosses[bossKey] = true end
+  setup.bosses[bossKey] = true
+end
+
+-- The setup in view and the boss picked: tied, or let go again.
+local function Tie()
+  local setup = Current()
+  if not (setup and chosenBoss) then return end
+  if setup.bosses[chosenBoss] then setup.bosses[chosenBoss] = nil else TieTo(setup, chosenBoss) end
   Changed()
 end
 
--- A trinket into a square of the setup in view. One that is in the other square changes places with it.
+-- A new setup, in view. With a boss picked it is for that boss.
+local function StartSetup()
+  local setup = NewSetup()
+  if chosenBoss then TieTo(setup, chosenBoss) end
+  return setup
+end
+
+-- A click on a boss picks it; again lets go. The setup it goes by comes into view.
+local function Pick(bossKey)
+  chosenBoss = bossKey ~= chosenBoss and bossKey or nil
+  if chosenBoss then
+    local _, _, id = ViewedInstance()
+    local used = ns.SetupFor(chosenBoss, (ViewedPlace(id)))
+    for index, setup in ipairs(Setups()) do
+      if setup == used then editing = index end
+    end
+  end
+  Redraw()
+end
+
+-- A trinket dropped on a square of the setup in view. One that is in the other square changes places with it.
 local function Put(slot, itemID)
   local setup = Current()
   if not setup then return end
@@ -520,6 +563,20 @@ local function Put(slot, itemID)
   setup[mine] = itemID
 end
 
+-- A click on one of your trinkets: out of the setup in view if it is in it; else into its first empty square,
+-- and with none empty into the square that is marked. With no setup yet, one is started.
+local function Take(itemID)
+  local setup = Current() or StartSetup()
+  if setup.t1 == itemID then
+    setup.t1 = nil
+  elseif setup.t2 == itemID then
+    setup.t2 = nil
+  else
+    setup["t" .. ((not setup.t1 and 1) or (not setup.t2 and 2) or armed)] = itemID
+  end
+  Changed()
+end
+
 -- What a setup is for, in a line.
 local function WhatFor(setup)
   local parts = {}
@@ -530,8 +587,33 @@ local function WhatFor(setup)
   local tied = 0
   for _ in pairs(setup.bosses) do tied = tied + 1 end
   if tied > 0 then parts[#parts + 1] = "tied to " .. tied .. (tied == 1 and " boss" or " bosses") end
-  if #parts == 0 then return "For nothing yet: click a boss above" end
+  if #parts == 0 then return "For nothing yet: pick a boss and tie it" end
   return (table.concat(parts, ", "):gsub("^%l", string.upper))
+end
+
+-- What your trinkets are lit for, and how to say it: the boss picked; else what the setup in view is for;
+-- else anywhere in the dungeon in view; else where you are.
+local function Focus(setup, instance, bosses, biomes, where)
+  if chosenBoss then
+    return ns.BossKinds(chosenBoss), biomes, where, "against " .. (ns.BossName(chosenBoss) or "this boss")
+  end
+  if setup and (Any(setup.kinds) or Any(setup.biomes) or Any(setup.bosses)) then
+    local kinds = {}
+    for kind in pairs(setup.kinds) do kinds[kind] = true end
+    for bossKey in pairs(setup.bosses) do
+      for kind in pairs(ns.BossKinds(bossKey)) do kinds[kind] = true end
+    end
+    return kinds, setup.biomes, {}, "for what " .. setup.name .. " is for"
+  end
+  if bosses then
+    local kinds = {}
+    for _, entry in ipairs(bosses) do
+      for kind in pairs(ns.BossKinds(entry.key)) do kinds[kind] = true end
+    end
+    return kinds, biomes, where, "somewhere in " .. instance
+  end
+  local _, kinds = ns.Now()
+  return kinds, biomes, where, "where you are"
 end
 
 -- Every dungeon and raid, to pick one from: a plan can be made from anywhere.
@@ -554,7 +636,7 @@ local function ShowInstanceList()
       chip = Chip(instanceList, "", width, function(self)
         chosenInstance = self.instanceID
         instanceList:Hide()
-        UpdateWindow()
+        Redraw()
       end)
       chip:SetPoint("TOPLEFT", instanceList, "TOPLEFT", PAD + ((index - 1) % columns) * (width + 4),
         -PAD - math.floor((index - 1) / columns) * ROW)
@@ -571,68 +653,12 @@ local function ShowInstanceList()
   instanceList:Show()
 end
 
--- Your trinkets, to fill a square from: those with a bonus in the dungeon in view first, the rest dimmed.
-local function ShowTrinketList(slot)
-  if not trinketList then
-    trinketList = CreateFrame("Frame", "BiomeTrinketsTrinketList", UIParent, "BackdropTemplate")
-    trinketList:SetFrameStrata("FULLSCREEN_DIALOG")
-    trinketList:SetClampedToScreen(true)
-    Backdrop(trinketList)
-    trinketList.buttons = {}
-    UISpecialFrames = UISpecialFrames or {}
-    table.insert(UISpecialFrames, "BiomeTrinketsTrinketList")
-  end
-  local _, bosses, id = ViewedInstance()
-  local biomes, where = ViewedPlace(id)
-  local _, kinds = ns.Now()
-  if bosses then
-    kinds = {}
-    for _, entry in ipairs(bosses) do
-      for kind in pairs(ns.BossKinds(entry.key)) do kinds[kind] = true end
-    end
-  end
-  local order, listed = Suggest(kinds, biomes, where), {}
-  local good = #order
-  for _, itemID in ipairs(order) do listed[itemID] = true end
-  for _, itemID in ipairs(OwnedTrinkets()) do
-    if not listed[itemID] then order[#order + 1] = itemID end
-  end
-  if #order == 0 then
-    print(ns.TITLE .. "you wear and carry no trinket")
-    return
-  end
-  local size, columns = 30, 6
-  trinketList.slot = slot
-  for index, itemID in ipairs(order) do
-    local button = trinketList.buttons[index]
-    if not button then
-      button = ItemButton(trinketList, size, function(self)
-        Put(trinketList.slot, self.itemID)
-        trinketList:Hide()
-        Changed()
-      end)
-      button:SetPoint("TOPLEFT", trinketList, "TOPLEFT", PAD + ((index - 1) % columns) * (size + 4),
-        -PAD - math.floor((index - 1) / columns) * (size + 4))
-      trinketList.buttons[index] = button
-    end
-    button:SetItem(itemID)
-    button:SetAlpha(index <= good and 1 or 0.4)
-    button:Show()
-  end
-  for index = #order + 1, #trinketList.buttons do trinketList.buttons[index]:Hide() end
-  trinketList:SetSize(2 * PAD + math.min(#order, columns) * (size + 4) - 4,
-    2 * PAD + math.ceil(#order / columns) * (size + 4) - 4)
-  trinketList:ClearAllPoints()
-  trinketList:SetPoint("TOPLEFT", window.slots[slot], "BOTTOMLEFT", 0, -4)
-  trinketList:Show()
-end
-
 -- Advanced: the kinds and biomes of the setup in view, set by hand. At the window's side, out of the way.
-local function BuildRules()
+local function BuildRules(shell)
   local width = 340
   local inner = width - 2 * PAD
   rules = CreateFrame("Frame", nil, window, "BackdropTemplate")
-  rules:SetPoint("TOPLEFT", window, "TOPRIGHT", 4, 0)
+  rules:SetPoint("TOPLEFT", shell, "TOPRIGHT", 4, 0)
   rules:EnableMouse(true)
   Backdrop(rules)
   local y = -PAD
@@ -681,9 +707,12 @@ local function BuildRow(index)
   local row = CreateFrame("Button", nil, window)
   row:SetSize(inner, LINE)
   row:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -window.rowsTop - (index - 1) * LINE)
-  row.fill = row:CreateTexture(nil, "BACKGROUND")
+  row.fill = row:CreateTexture(nil, "BACKGROUND") -- lit: the setup in view is what this boss goes by
   row.fill:SetAllPoints(row)
-  row.fill:SetColorTexture(1, 1, 1, 0.07)
+  row.fill:SetColorTexture(1, 1, 1, 0.05)
+  row.picked = row:CreateTexture(nil, "BORDER") -- lit: this boss is the one picked
+  row.picked:SetAllPoints(row)
+  row.picked:SetColorTexture(1, 1, 1, 0.1)
   row.bar = row:CreateTexture(nil, "ARTWORK")
   row.bar:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -1)
   row.bar:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 0, 1)
@@ -701,40 +730,43 @@ local function BuildRow(index)
   end
   row.name = column(11, 8, 164)
   row.kind = column(10, 178, 112)
+  -- Where the data does not say what the boss is: a "?" to click, which opens the Mappings page on it.
+  row.fix = Chip(row, "?", 22, function() ns.EditBoss(row.bossKey) end)
+  row.fix:SetPoint("LEFT", row, "LEFT", 178, 0)
   row.items = {}
   for slot = 1, 2 do
-    row.items[slot] = ItemButton(row, 16, function() Tie(row.bossKey) end)
+    row.items[slot] = ItemButton(row, 16, function() Pick(row.bossKey) end)
     row.items[slot]:SetPoint("LEFT", row, "LEFT", 294 + (slot - 1) * 18, 0)
   end
   row.wears = column(10, 336, inner - 336)
-  row:SetScript("OnClick", function(self) Tie(self.bossKey) end)
+  -- A right-click on any boss: the same, to correct what the data says.
+  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  row:SetScript("OnClick", function(self, mouseButton)
+    if mouseButton == "RightButton" then ns.EditBoss(self.bossKey) else Pick(self.bossKey) end
+  end)
   window.rows[index] = row
   return row
 end
 
-local function BuildWindow()
-  window = CreateFrame("Frame", "BiomeTrinketsSetups", UIParent, "BackdropTemplate")
-  window:SetFrameStrata("DIALOG")
-  window:SetClampedToScreen(true)
-  window:SetPoint("TOP", UIParent, "TOP", -60, -70) -- held by its top: a longer list of bosses grows it downwards
-  Backdrop(window)
-  window:EnableMouse(true)
-  window:SetMovable(true)
-  window:RegisterForDrag("LeftButton")
-  window:SetScript("OnDragStart", window.StartMoving)
-  window:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local left, top = self.GetLeft and self:GetLeft(), self.GetTop and self:GetTop()
-    if left and top then -- the game holds a dragged frame by whichever corner is nearest: back to the top
-      self:ClearAllPoints()
-      self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
-    end
-  end)
-  UISpecialFrames = UISpecialFrames or {}
-  table.insert(UISpecialFrames, "BiomeTrinketsSetups")
+-- One of your trinkets in the tray.
+local function BuildTrinket(index)
+  local button = ItemButton(window.tray, TRAY, function(self) Take(self.itemID) end)
+  button:SetPoint("TOPLEFT", window.tray, "TOPLEFT", PAD + ((index - 1) % TRAY_ROW) * (TRAY + 4),
+    -18 - math.floor((index - 1) / TRAY_ROW) * (TRAY + 4))
+  button.dot = button:CreateTexture(nil, "OVERLAY") -- in the setup in view
+  button.dot:SetSize(7, 7)
+  button.dot:SetPoint("TOPRIGHT", button, "TOPRIGHT", 0, 0)
+  window.trinkets[index] = button
+  return button
+end
+
+-- Called by the window when it is built: the page's frame, to hang under its title.
+function ns.BuildPlan(shell, head)
+  window = CreateFrame("Frame", "BiomeTrinketsSetups", shell)
+  window:SetPoint("TOPLEFT", shell, "TOPLEFT", 0, -head)
+  window:SetSize(WIDTH, 10)
   window:SetScript("OnHide", function()
     if instanceList then instanceList:Hide() end
-    if trinketList then trinketList:Hide() end
   end)
   local inner = WIDTH - 2 * PAD
   local function label(parent, text, x, y)
@@ -744,53 +776,48 @@ local function BuildWindow()
     return made
   end
 
-  window.title = Text(window, 13)
-  window.title:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -PAD)
-  window.title:SetText("Setups")
-  local close = Chip(window, "x", 20, function() window:Hide() end)
-  close:SetPoint("TOPRIGHT", window, "TOPRIGHT", -PAD + 4, -PAD + 3)
-  window.cardChip = Chip(window, "Card", 44, function() ns.ToggleCard() end)
-  window.cardChip:SetPoint("RIGHT", close, "LEFT", -4, 0)
-
   -- Which dungeon or raid: the one you are in, or any other from the list this opens. Beside it, its biomes.
   window.instance = Chip(window, "", 200, function()
     if instanceList and instanceList:IsShown() then instanceList:Hide() else ShowInstanceList() end
   end)
-  window.instance:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -PAD - 24)
+  window.instance:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, 0)
   window.place = Text(window, 10, 0.5, 0.5, 0.5)
   window.place:SetPoint("LEFT", window.instance, "RIGHT", 8, 0)
   window.place:SetWidth(inner - 208)
   window.place:SetJustifyH("LEFT")
   window.place:SetWordWrap(false)
 
-  window.heads = { label(window, "BOSS", PAD + 8, -PAD - 52), label(window, "IS", PAD + 178, -PAD - 52),
-    label(window, "YOU WOULD WEAR", PAD + 294, -PAD - 52) }
+  window.heads = { label(window, "BOSS", PAD + 8, -28), label(window, "IS", PAD + 178, -28),
+    label(window, "YOU WOULD WEAR", PAD + 294, -28) }
   window.none = Text(window, 10, 0.5, 0.5, 0.5)
-  window.none:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -PAD - 52)
+  window.none:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -28)
   window.none:SetText("Pick a dungeon or raid: its bosses show here, each with what you own against it.")
-  window.rowsTop = PAD + 66
+  window.rowsTop = 42
   window.rows = {}
-  window.make = Chip(window, "", 220, MakeAll)
 
   -- Your setups, and the one in view. The frame hangs under the rows, wherever those end.
   local editor = CreateFrame("Frame", nil, window)
   editor:SetSize(WIDTH, 10)
   window.editor = editor
-  label(editor, "YOUR SETUPS", PAD, 0)
+  label(editor, "YOUR SETUPS", PAD, -5)
+  -- One click turns what is suggested into setups; gone when nothing is.
+  window.make = Chip(editor, "", 220, MakeAll)
+  window.make:SetPoint("TOPRIGHT", editor, "TOPRIGHT", -PAD, 0)
   window.tabs = {} -- one chip per setup, made as needed
   window.add = Chip(editor, "+ New", 60, function()
-    NewSetup()
+    StartSetup()
     Changed()
   end)
   window.empty = Text(editor, 10, 0.5, 0.5, 0.5)
   window.empty:SetWidth(inner)
   window.empty:SetJustifyH("LEFT")
-  window.empty:SetText("None yet: against each boss you get your trinkets with a bonus there.\nA setup is your own pick instead.")
+  window.empty:SetText("None yet: against each boss you get your trinkets with a bonus there.\nA setup is your own pick instead: click a trinket below to start one.")
 
   local body = CreateFrame("Frame", nil, editor)
   body:SetSize(WIDTH, 10)
   window.body = body
-  -- The two trinkets: a click opens your trinkets, an item dropped on a square goes in, a right-click empties it.
+  -- The two trinkets. A click marks the square the next trinket goes in; an item dropped on one goes in; a
+  -- right-click empties it.
   window.slots = {}
   for index = 1, 2 do
     window.slots[index] = ItemButton(body, 30, function(_, mouseButton)
@@ -801,12 +828,8 @@ local function BuildWindow()
         ClearCursor()
       elseif mouseButton == "RightButton" then
         Current()["t" .. index] = nil
-      elseif trinketList and trinketList:IsShown() and trinketList.slot == index then
-        trinketList:Hide()
-        return
       else
-        ShowTrinketList(index)
-        return
+        armed = index
       end
       Changed()
     end)
@@ -839,32 +862,40 @@ local function BuildWindow()
   window.delete:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, 0)
   window.advanced = Chip(body, "Advanced", 68, function()
     db.advanced = not db.advanced or nil
-    UpdateWindow()
+    Redraw()
   end)
   window.advanced:SetPoint("RIGHT", window.delete, "LEFT", -4, 0)
+  -- With a boss picked: this setup for that boss, whatever the boss is.
+  window.tie = Chip(body, "", 124, Tie)
+  window.tie:SetPoint("TOPRIGHT", body, "TOPRIGHT", -PAD, -ROW)
   window.what = Text(body, 10, 0.7, 0.7, 0.7)
-  window.what:SetPoint("TOPLEFT", body, "TOPLEFT", PAD + 74, -ROW)
-  window.what:SetWidth(inner - 74)
+  window.what:SetPoint("TOPLEFT", body, "TOPLEFT", PAD + 74, -ROW - 3)
   window.what:SetJustifyH("LEFT")
   window.what:SetWordWrap(false)
-  local hint = Text(body, 10, 0.5, 0.5, 0.5)
-  hint:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, -40)
-  hint:SetWidth(inner)
-  hint:SetJustifyH("LEFT")
-  hint:SetText("Click a square to pick a trinket, right-click to empty it.\nClick a boss to tie this setup to it (*): then it is worn there whatever the boss is.")
-  window.bodyHeight = 40 + 26
+  window.bodyHeight = 2 * ROW + 4
 
-  BuildRules()
-  window:Hide()
+  -- Every trinket you wear or carry.
+  local tray = CreateFrame("Frame", nil, editor)
+  tray:SetSize(WIDTH, 10)
+  window.tray = tray
+  label(tray, "YOUR TRINKETS", PAD, 0)
+  window.why = Text(tray, 10, 0.5, 0.5, 0.5)
+  window.why:SetPoint("TOPLEFT", tray, "TOPLEFT", PAD + 96, 1)
+  window.why:SetWidth(inner - 96)
+  window.why:SetJustifyH("LEFT")
+  window.why:SetWordWrap(false)
+  window.trinkets = {}
+
+  BuildRules(shell)
+  return window
 end
 
-function UpdateWindow()
-  if not (window and window:IsShown()) then return end
+-- Draws the page, and returns the height it takes.
+function ns.UpdatePlan()
+  if not window then return 0 end
   local list, setup = Setups(), Current()
   local inner = WIDTH - 2 * PAD
   local accent = ns.Accent()
-  window.title:SetTextColor(accent[1], accent[2], accent[3])
-  window.cardChip:SetState(db.card.show)
 
   -- The dungeon or raid in view, and a row for each of its bosses.
   local instance, bosses, id = ViewedInstance()
@@ -874,15 +905,18 @@ function UpdateWindow()
   window.place:SetText(instance and table.concat(Names(biomes, BIOME_ORDER, ns.BIOME_NAMES), ", ") or "")
   for _, head in ipairs(window.heads) do head:SetShown(instance ~= nil) end
   window.none:SetShown(instance == nil)
-  bosses = bosses or {}
+  local listed = false
+  for _, entry in ipairs(bosses or {}) do listed = listed or entry.key == chosenBoss end
+  if not listed then chosenBoss = nil end -- the boss picked is of another dungeon
   local suggested = 0
-  for index, entry in ipairs(bosses) do
+  for index, entry in ipairs(bosses or {}) do
     local row = window.rows[index] or BuildRow(index)
     local items, used = PlanFor(entry.key, biomes, where)
     local kinds = Names(ns.BossKinds(entry.key), KIND_ORDER, ns.KIND_NAMES)
     row.bossKey = entry.key
     row.name:SetText(entry.name)
-    row.kind:SetText(#kinds > 0 and table.concat(kinds, ", ") or "?")
+    row.kind:SetText(table.concat(kinds, ", "))
+    row.fix:SetShown(#kinds == 0)
     row.kind:SetTextColor(0.6, 0.6, 0.6)
     for slot = 1, 2 do
       row.items[slot]:SetItem(items and items[slot] or nil)
@@ -900,40 +934,32 @@ function UpdateWindow()
       row.wears:SetTextColor(0.3, 0.3, 0.3)
     end
     row.fill:SetShown(used ~= nil and used == setup)
+    row.picked:SetShown(entry.key == chosenBoss)
     row.bar:SetColorTexture(accent[1], accent[2], accent[3], 1)
-    row.bar:SetShown(setup ~= nil and setup.bosses[entry.key] == true)
+    row.bar:SetShown(entry.key == chosenBoss)
     row:SetAlpha(entry.dead and 0.35 or 1)
     row:Show()
   end
-  for index = #bosses + 1, #window.rows do window.rows[index]:Hide() end
-  local y = window.rowsTop + #bosses * LINE + (instance and 6 or 4)
-
-  -- One click turns what is suggested into setups; gone when nothing is.
-  window.make:SetShown(suggested > 0)
-  if suggested > 0 then
-    window.make.label = "Save the suggested as setups (" .. suggested .. ")"
-    window.make:SetState(false)
-    window.make:ClearAllPoints()
-    window.make:SetPoint("TOPLEFT", window, "TOPLEFT", PAD, -y)
-    y = y + ROW
-  end
-  y = y + 10
+  for index = #(bosses or {}) + 1, #window.rows do window.rows[index]:Hide() end
+  local y = window.rowsTop + #(bosses or {}) * LINE + 12
 
   -- Your setups: a chip each, four to a row, then "+ New".
   window.editor:ClearAllPoints()
   window.editor:SetPoint("TOPLEFT", window, "TOPLEFT", 0, -y)
+  window.make:SetShown(suggested > 0)
+  window.make.label = "Save the suggested as setups (" .. suggested .. ")"
+  window.make:SetState(false)
   local width = (inner - 12) / 4
   local function place(chip, index)
     chip:ClearAllPoints()
-    chip:SetPoint("TOPLEFT", window.editor, "TOPLEFT", PAD + ((index - 1) % 4) * (width + 4), -16 - math.floor((index - 1) / 4) * ROW)
+    chip:SetPoint("TOPLEFT", window.editor, "TOPLEFT", PAD + ((index - 1) % 4) * (width + 4), -ROW - 2 - math.floor((index - 1) / 4) * ROW)
   end
   for index, entry in ipairs(list) do
     local chip = window.tabs[index]
     if not chip then
       chip = Chip(window.editor, "", width, function(self)
         editing = self.index
-        if trinketList then trinketList:Hide() end
-        UpdateWindow()
+        Redraw()
       end)
       place(chip, index)
       window.tabs[index] = chip
@@ -944,20 +970,27 @@ function UpdateWindow()
   end
   for index = #list + 1, #window.tabs do window.tabs[index]:Hide() end
   place(window.add, #list + 1)
-  local height = 16 + (math.floor(#list / 4) + 1) * ROW + 6
+  local height = ROW + 2 + (math.floor(#list / 4) + 1) * ROW + 6
 
   window.body:SetShown(setup ~= nil)
   window.empty:SetShown(setup == nil)
   rules:SetShown(setup ~= nil and db.advanced == true)
-  if trinketList and not setup then trinketList:Hide() end
   if setup then
     window.body:ClearAllPoints()
     window.body:SetPoint("TOPLEFT", window.editor, "TOPLEFT", 0, -height)
     if window.name:GetText() ~= setup.name then window.name:SetText(setup.name) end
     window.slots[1]:SetItem(setup.t1)
     window.slots[2]:SetItem(setup.t2)
+    -- The square the next trinket goes in is marked only when it would push one out.
+    for index = 1, 2 do window.slots[index]:SetEdge(setup.t1 ~= nil and setup.t2 ~= nil and index == armed) end
     window.what:SetText(WhatFor(setup))
+    window.what:SetWidth(inner - 74 - (chosenBoss and 132 or 0))
     window.advanced:SetState(db.advanced)
+    window.tie:SetShown(chosenBoss ~= nil)
+    if chosenBoss then
+      window.tie.label = setup.bosses[chosenBoss] and "Tied to this boss" or "Tie to this boss"
+      window.tie:SetState(setup.bosses[chosenBoss])
+    end
     rules.title:SetText("WHAT " .. setup.name:upper() .. " IS FOR")
     for kind, chip in pairs(window.kinds) do chip:SetState(setup.kinds[kind]) end
     for biome, chip in pairs(window.biomes) do chip:SetState(setup.biomes[biome]) end
@@ -965,15 +998,37 @@ function UpdateWindow()
   else
     window.empty:ClearAllPoints()
     window.empty:SetPoint("TOPLEFT", window.editor, "TOPLEFT", PAD, -height)
-    height = height + 26
+    height = height + 32
   end
-  window:SetSize(WIDTH, y + height + PAD)
+
+  -- Your trinkets: lit, those with a bonus for what is picked.
+  window.tray:ClearAllPoints()
+  window.tray:SetPoint("TOPLEFT", window.editor, "TOPLEFT", 0, -height - 8)
+  local kinds, inBiomes, places, what = Focus(setup, instance, bosses, biomes, where)
+  local owned = OwnedTrinkets()
+  local shown = math.min(#owned, TRAY_MAX)
+  for index = 1, shown do
+    local button = window.trinkets[index] or BuildTrinket(index)
+    local itemID = owned[index]
+    button:SetItem(itemID)
+    button.lit = Bonus(itemID, kinds, inBiomes, places) ~= nil
+    button.inSetup = setup ~= nil and (setup.t1 == itemID or setup.t2 == itemID)
+    button:SetAlpha(button.lit and 1 or 0.35)
+    button.icon:SetDesaturated(not button.lit)
+    button:SetEdge(button.lit)
+    button.dot:SetColorTexture(accent[1], accent[2], accent[3], 1)
+    button.dot:SetShown(button.inSetup)
+    button:Show()
+  end
+  for index = shown + 1, #window.trinkets do window.trinkets[index]:Hide() end
+  window.why:SetText(shown == 0 and "You wear and carry none."
+    or "Lit: a bonus " .. what .. ". Click: add or remove.")
+  height = height + 8 + 18 + math.ceil(shown / TRAY_ROW) * (TRAY + 4)
+  return y + height
 end
 
 function ns.ToggleSetups()
-  if not window then BuildWindow() end
-  window:SetShown(not window:IsShown())
-  UpdateWindow()
+  ns.Open("plan")
 end
 
 -------------------------------------------------------------------------------
@@ -981,7 +1036,6 @@ end
 -------------------------------------------------------------------------------
 table.insert(ns.listeners, function()
   UpdateCard()
-  UpdateWindow()
 end)
 
 local events = CreateFrame("Frame")
@@ -1012,5 +1066,5 @@ events:SetScript("OnEvent", function(self, event)
   end
   if event == "PLAYER_REGEN_ENABLED" and waiting then ns.Wear(waiting) end
   UpdateCard()
-  UpdateWindow()
+  ns.UI.Update() -- bags and combat change what the plan shows
 end)

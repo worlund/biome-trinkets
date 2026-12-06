@@ -923,6 +923,8 @@ function ns.LastKill() return lastKilled end
 -- What an item needs: its biomes, its places, and the kinds it is stronger against.
 function ns.ItemNeeds(itemID) return Needs(itemID) end
 function ns.BossName(key) return bossOf[key] and bossOf[key].name end
+-- The dungeon or raid a boss is of: its map number.
+function ns.BossInstance(key) return bossOf[key] and bossOf[key].instance end
 
 -- Says which boss you are about to fight; the same one again takes that back.
 function ns.PickBoss(key)
@@ -1221,13 +1223,13 @@ SlashCmdList.BIOMETRINKETS = function(message)
   elseif command == "target" then
     TargetInfo()
   elseif command == "config" or command == "options" or command == "settings" then
-    if ns.ToggleOptions then ns.ToggleOptions() end
+    if ns.Open then ns.Open("settings") end
   elseif command == "minimap" then
     db.minimap.hide = not db.minimap.hide
     print(TITLE .. "minimap button " .. (db.minimap.hide and "hidden" or "shown"))
     if ns.ApplyMinimap then ns.ApplyMinimap() end
     Refresh()
-  elseif command == "setups" or command == "setup" then
+  elseif command == "setups" or command == "setup" or command == "plan" then
     if ns.ToggleSetups then ns.ToggleSetups() end
   elseif command == "card" then
     if ns.ToggleCard then ns.ToggleCard() end

@@ -30,6 +30,11 @@ Inside a dungeon the target's kind is hidden, so step 2 falls back in this order
   there, not for the boss. Only where no rule can say it (a bonus in the place itself, a setup of the same
   trinkets that is for elsewhere) is the boss tied.
 - `ns.Wear` uses `EquipItemByName(itemID, slot)`: out of combat only; asked in combat, it waits for the end.
+- One window (`Options.lua`: `ns.Open(page)`), three pages. `Setups.lua` supplies the Plan page through
+  `ns.BuildPlan` (its frame) and `ns.UpdatePlan` (draws it, returns its height); the window's `Update` calls
+  it only while that page shows.
+- The trinkets on the Plan page are lit by `Focus`: the boss picked; else what the setup in view is for;
+  else every boss and biome of the dungeon in view; else where you are.
 - The core calls every function in `ns.listeners` after a refresh; the card and the window follow through that.
 
 ## What the client allows
@@ -96,6 +101,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | The border on its black backing; an item for a kind with no type recognised (Dinosaurs); the tooltip saying the game hides the target, in The Shaper's Terrace (2026-12-06) | Whether a target's name is readable in a dungeon |
 | Target's kind hidden in Scholomance, rank readable | Whether the target's tooltip is readable in a dungeon |
 | Settings window draws; own-mapping chips shown | Target's kind outdoors |
+| The plan as its own window (2026-12-06): rows, kinds, suggested trinkets and the save chip for Stratholme, picked from the Southern Barrens | The plan as a page of the one window; the trinkets under it; the card; putting trinkets on |
 | Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Minimap button; area names from IDs; sets |
 
 ## Pitfalls
@@ -115,6 +121,8 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Asking the player to pick the boss first | Nobody did (the first player to try it targeted the boss and waited). The default has to work with no click |
 | Making the player stand in a dungeon to set something up for it | Setups are planned beforehand. Anything listed per dungeon has a picker over every dungeon and raid |
 | A window of every kind and biome to tick (37 chips) before any boss | The data already says what each boss is: the window leads with that, a row a boss. Rules by hand sit behind Advanced |
+| Two windows, one for setups and one for settings | One job, one window: pages. What a boss is gets corrected from its row (`?`, right-click), not by finding it in another window |
+| A list of your trinkets that opens on a click and shows only the best two a boss | All of them, always on the page, lit for what is picked: the choice is seen, not looked up |
 | Assuming bosses are done in order | True in most raids, not in many dungeons. The order is only the card's first guess; the name on it is a button |
 | Swapping gear automatically on a guess | A wrong guess would change gear unasked. The card offers; the player clicks Wear |
 | One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |
