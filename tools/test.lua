@@ -1195,7 +1195,7 @@ do
   -- A boss tied to a setup: worn there whatever the boss is. One boss, one tie.
   Click(window.add)
   Check("+ New: an empty setup, in view", #setups.list == 3 and window.tabs[3].on, true)
-  Check("for nothing yet, and it says so", window.what.text, "For nothing yet: pick a boss and tie it")
+  Check("for nothing yet, and it says so", window.what.text, "For nothing yet: click a trinket below")
   Check("a setup for nothing and no boss picked: lit for the whole dungeon", Trinket(ESSENCE).lit and Trinket(EMBLEM).lit and not Trinket(EYE).lit, true)
   Check("and the line says so", window.why.text, "Lit: a bonus somewhere in Blackrock Spire. Click: add or remove.")
   Check("no boss picked: nothing to tie", window.tie.shown, false)
@@ -1209,7 +1209,7 @@ do
   Click(Trinket(EYE), "LeftButton")
   Check("filled: the setup tied to the boss wins over the one for its kind", card.items[1].itemID, EYE)
   Check("its row says so, with a star", Row(VOSH).wears.text, "Setup 3 *")
-  Check("and the line under the name", window.what.text, "Tied to 1 boss")
+  Check("and the line under the name", window.what.text, "Against Dinosaurs (from its trinkets), tied to 1 boss")
   Click(window.tabs[1])
   Click(window.tie)
   Check("tied to another setup: the first lets go", setups.list[1].bosses.shadowhuntervoshgajin == true and setups.list[3].bosses.shadowhuntervoshgajin == nil, true)
@@ -1219,6 +1219,8 @@ do
   Click(Row("Mother Smolderweb"))
   Click(window.add)
   Check("+ New with a boss picked: the new setup is for that boss", #setups.list == 4 and setups.list[4].bosses.mothersmolderweb, true)
+  Click(Trinket(CANNON), "LeftButton")
+  Check("and for that boss alone, whatever its trinkets have a bonus for", window.what.text, "Tied to 1 boss")
   Click(window.delete)
   Check("deleted", #setups.list, 3)
   Click(Row("Mother Smolderweb"))
@@ -1240,6 +1242,29 @@ do
   Check("a biome lit by hand", window.what.text, "Against Trolls, in Marsh and Swamp")
   Click(window.biomes.marsh)
   Check("and put out again", next(setups.list[1].biomes), nil)
+
+  -- A setup is for what its trinkets have a bonus for, until its chips are set by hand.
+  Click(window.add)
+  Check("a new setup: its chips follow its trinkets", window.follow.on, true)
+  Click(Trinket(CANNON), "LeftButton")
+  Check("a trinket in: the setup is for what that has a bonus for", window.what.text, "Against Undead (from its trinkets)")
+  Check("the chip of that kind is lit, nothing saved on the setup", window.kinds.undead.on and next(setups.list[3].kinds) == nil, true)
+  Check("and it is what you would wear against such a boss", ns.SetupFor("baronrivendare").name, "Setup 3")
+  Check("the trinkets with a bonus for the same are lit", Trinket(CANNON).lit and not Trinket(ESSENCE).lit, true)
+  Click(window.kinds.beast)
+  Check("a chip lit by hand: the setup keeps what it was for, and gains that", setups.list[3].kinds.undead == true and setups.list[3].kinds.beast == true, true)
+  Check("it follows its trinkets no longer", window.follow.on == false and window.what.text == "Against Beasts, Undead", true)
+  Click(window.kinds.beast)
+  Click(window.kinds.undead)
+  Check("emptied by hand it stays empty", ns.SetupFor("baronrivendare") == nil and window.what.text == "For nothing yet: tie it to a boss, or say what for under Advanced", true)
+  Click(window.follow)
+  Check("the chip over them hands them back to the trinkets", window.follow.on and window.what.text, "Against Undead (from its trinkets)")
+  Click(window.follow)
+  Check("and again to you, as they are lit", window.follow.on == false and setups.list[3].kinds.undead == true and window.what.text == "Against Undead", true)
+  Click(window.follow)
+  Check("back to the trinkets: nothing is kept on the setup", window.follow.on and next(setups.list[3].kinds), nil)
+  Click(window.delete)
+  Click(window.tabs[1])
   Click(window.advanced)
   Check("a second click puts the chips away", window.rules.shown, false)
 
@@ -1449,7 +1474,8 @@ do
   setups.list = {}
   Fire("BAG_UPDATE_DELAYED")
   Click(Trinket(AXE), "LeftButton")
-  Check("with no boss picked: a setup for nothing yet", #setups.list == 1 and setups.list[1].t1 == AXE and next(setups.list[1].bosses), nil)
+  Check("with no boss picked: a setup tied to none", #setups.list == 1 and setups.list[1].t1 == AXE and next(setups.list[1].bosses), nil)
+  Check("for what the trinket has a bonus for", window.what.text, "Against Orcs, Trolls (from its trinkets)")
   game.bags = {}
   Fire("BAG_UPDATE_DELAYED")
   Check("no trinket at all: the page says so", window.why.text, "You wear and carry none.")
@@ -1463,6 +1489,13 @@ do
   Check("the Next-boss card chip turns the card off", setups.card.show == false and panel.card.on == false, true)
   Click(panel.card)
   Check("and on", setups.card.show == true and panel.card.on == true, true)
+  card.scripts.OnDragStop(card)
+  Check("the card dragged: where it was let go is kept", setups.card.x == 0 and setups.card.y == 0, true)
+  card.point, printed = nil, {}
+  Click(panel.cardPlace)
+  Check("the chip under it forgets that", setups.card.x == nil and setups.card.point == nil, true)
+  Check("and puts the card back at its first place at once", card.point[2] == 280 and card.point[3] == -20, true)
+  Check("saying so", printed[1]:find("back at its first place", 1, true) ~= nil, true)
   game.worn, game.bags = worn, bags
 end
 setups.list = {}

@@ -38,7 +38,7 @@ end
 -------------------------------------------------------------------------------
 -- Setups
 -------------------------------------------------------------------------------
--- { name, t1, t2, bosses = { boss key = true }, kinds = { kind = true }, biomes = { biome = true } }
+-- { name, t1, t2, bosses = { boss key = true }, kinds = { kind = true }, biomes = { biome = true }, manual }
 local function Setups()
   return db.list
 end
@@ -54,13 +54,28 @@ local function Overlap(a, b)
   return false
 end
 
+-- What a setup is for: the kinds and biomes lit on it, by hand or by saving a suggestion. With none lit, and
+-- not emptied by hand (`manual`), it is for what its own trinkets have a bonus for: against their kinds, in
+-- their biomes. The third value says which: true for the trinkets'.
+local function Rules(setup)
+  if setup.manual or Any(setup.kinds) or Any(setup.biomes) then return setup.kinds, setup.biomes, false end
+  local kinds, biomes = {}, {}
+  for slot = 1, 2 do
+    local itemBiomes, _, against = ns.ItemNeeds(setup["t" .. slot])
+    for _, kind in ipairs(against or {}) do kinds[kind] = true end
+    for _, biome in ipairs(itemBiomes or {}) do biomes[biome] = true end
+  end
+  return kinds, biomes, true
+end
+
 -- How well a setup fits a boss (its key and kinds) in the biomes of where you are. Nothing if it does not.
 --   4: the boss is assigned to it.   3: its kinds and its biomes both fit.
 --   2: its kinds fit.                1: its biomes fit.
 local function Fit(setup, bossKey, bossKinds, biomes)
   if bossKey and setup.bosses[bossKey] then return 4 end
-  local hasKinds, hasBiomes = Any(setup.kinds), Any(setup.biomes)
-  local kindsFit, biomesFit = Overlap(setup.kinds, bossKinds), Overlap(setup.biomes, biomes)
+  local kinds, inBiomes = Rules(setup)
+  local hasKinds, hasBiomes = Any(kinds), Any(inBiomes)
+  local kindsFit, biomesFit = Overlap(kinds, bossKinds), Overlap(inBiomes, biomes)
   if hasKinds and hasBiomes then return kindsFit and biomesFit and 3 or nil end
   if hasKinds then return kindsFit and 2 or nil end
   if hasBiomes then return biomesFit and 1 or nil end
@@ -299,10 +314,24 @@ local function ShowBossList()
   bossList:Show()
 end
 
+-- Where the card is: where you dragged it, else beside the middle of the screen. Not under your character:
+-- that is where bars and timers of other addons sit, and the card was lost among them (seen in game).
+local function PlaceCard()
+  card:ClearAllPoints()
+  card:SetPoint(db.card.point or "CENTER", UIParent, db.card.relPoint or "CENTER", db.card.x or 280, db.card.y or -20)
+end
+
+-- Forgets where the card was dragged to: for one lost off screen or under something.
+function ns.ResetCard()
+  db.card.point, db.card.relPoint, db.card.x, db.card.y = nil, nil, nil, nil
+  if card then PlaceCard() end
+  print(ns.TITLE .. "the card is back at its first place, right of the middle of the screen")
+end
+
 local function BuildCard()
   card = CreateFrame("Frame", "BiomeTrinketsCard", UIParent, "BackdropTemplate")
   card:SetSize(236, 74)
-  card:SetFrameStrata("MEDIUM")
+  card:SetFrameStrata("HIGH") -- over action bars and other addons' frames: it is there to be seen
   card:SetClampedToScreen(true)
   Backdrop(card)
   card:EnableMouse(true)
@@ -314,7 +343,7 @@ local function BuildCard()
     local point, _, relPoint, x, y = self:GetPoint()
     db.card.point, db.card.relPoint, db.card.x, db.card.y = point, relPoint, x, y
   end)
-  card:SetPoint(db.card.point or "CENTER", UIParent, db.card.relPoint or "CENTER", db.card.x or 0, db.card.y or -180)
+  PlaceCard()
 
   card.label = Text(card, 9, 0.5, 0.5, 0.5)
   card.label:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -8)
@@ -409,7 +438,8 @@ end
 --   * your setups, and the one in view: its two trinkets, its name, what it is for in a line.
 --   * every trinket you wear or carry. Lit: a bonus for what is picked (the boss; else what the setup in
 --     view is for; else anywhere in the dungeon). A click puts one in the setup, or takes it out.
--- The chips that set a setup's kinds and biomes by hand open at the side, only when asked for ("Advanced").
+-- A setup is for what its trinkets have a bonus for. The chips that say otherwise, kind by kind and biome by
+-- biome, open at the side, only when asked for ("Advanced").
 local WIDTH, LINE = ns.UI.WIDTH, 20
 local PAD = ns.UI.PAD -- the page's gutter is the window's; the card above keeps its own
 local NAME_MAX = 24
@@ -532,7 +562,10 @@ end
 -- A new setup, in view. With a boss picked it is for that boss.
 local function StartSetup()
   local setup = NewSetup()
-  if chosenBoss then TieTo(setup, chosenBoss) end
+  if chosenBoss then
+    TieTo(setup, chosenBoss)
+    setup.manual = true -- for that boss alone
+  end
   return setup
 end
 
@@ -580,14 +613,19 @@ end
 -- What a setup is for, in a line.
 local function WhatFor(setup)
   local parts = {}
-  local against = Names(setup.kinds, KIND_ORDER, ns.KIND_NAMES)
-  local inBiomes = Names(setup.biomes, BIOME_ORDER, ns.BIOME_NAMES)
+  local kinds, biomes, theirs = Rules(setup)
+  local against = Names(kinds, KIND_ORDER, ns.KIND_NAMES)
+  local inBiomes = Names(biomes, BIOME_ORDER, ns.BIOME_NAMES)
   if #against > 0 then parts[#parts + 1] = "against " .. table.concat(against, ", ") end
   if #inBiomes > 0 then parts[#parts + 1] = "in " .. table.concat(inBiomes, ", ") end
+  if theirs and #parts > 0 then parts[#parts] = parts[#parts] .. " (from its trinkets)" end
   local tied = 0
   for _ in pairs(setup.bosses) do tied = tied + 1 end
   if tied > 0 then parts[#parts + 1] = "tied to " .. tied .. (tied == 1 and " boss" or " bosses") end
-  if #parts == 0 then return "For nothing yet: pick a boss and tie it" end
+  if #parts == 0 then
+    return (setup.t1 or setup.t2) and "For nothing yet: tie it to a boss, or say what for under Advanced"
+      or "For nothing yet: click a trinket below"
+  end
   return (table.concat(parts, ", "):gsub("^%l", string.upper))
 end
 
@@ -597,13 +635,15 @@ local function Focus(setup, instance, bosses, biomes, where)
   if chosenBoss then
     return ns.BossKinds(chosenBoss), biomes, where, "against " .. (ns.BossName(chosenBoss) or "this boss")
   end
-  if setup and (Any(setup.kinds) or Any(setup.biomes) or Any(setup.bosses)) then
+  local own, inBiomes = {}, {}
+  if setup then own, inBiomes = Rules(setup) end
+  if setup and (Any(own) or Any(inBiomes) or Any(setup.bosses)) then
     local kinds = {}
-    for kind in pairs(setup.kinds) do kinds[kind] = true end
+    for kind in pairs(own) do kinds[kind] = true end
     for bossKey in pairs(setup.bosses) do
       for kind in pairs(ns.BossKinds(bossKey)) do kinds[kind] = true end
     end
-    return kinds, setup.biomes, {}, "for what " .. setup.name .. " is for"
+    return kinds, inBiomes, {}, "for what " .. setup.name .. " is for"
   end
   if bosses then
     local kinds = {}
@@ -653,6 +693,14 @@ local function ShowInstanceList()
   instanceList:Show()
 end
 
+-- From here on a setup is for what its chips say, not for what its trinkets have a bonus for. The chips
+-- start as they were lit.
+local function Freeze(setup)
+  local kinds, biomes, theirs = Rules(setup)
+  if theirs then setup.kinds, setup.biomes = kinds, biomes end
+  setup.manual = true
+end
+
 -- Advanced: the kinds and biomes of the setup in view, set by hand. At the window's side, out of the way.
 local function BuildRules(shell)
   local width = 340
@@ -676,6 +724,7 @@ local function BuildRules(shell)
       local chip = Chip(rules, names[value], each, function()
         local setup = Current()
         if not setup then return end
+        Freeze(setup)
         setup[field][value] = not setup[field][value] or nil
         Changed()
       end)
@@ -693,6 +742,16 @@ local function BuildRules(shell)
   help:SetJustifyH("LEFT")
   help:SetText("Lit: the setup is for a boss of that kind, or in that biome.\nKinds and biomes both lit: both must fit.")
   y = y - 34
+  -- Lit: the chips below follow the setup's trinkets. A click hands them to you, or takes them back.
+  window.follow = Chip(rules, "What its trinkets have a bonus for", inner, function()
+    local setup = Current()
+    if not setup then return end
+    local _, _, theirs = Rules(setup)
+    if theirs then Freeze(setup) else setup.kinds, setup.biomes, setup.manual = {}, {}, nil end
+    Changed()
+  end)
+  window.follow:SetPoint("TOPLEFT", rules, "TOPLEFT", PAD, y)
+  y = y - ROW - 8
   heading("AGAINST")
   window.kinds = chips(KIND_ORDER, ns.KIND_NAMES, "kinds", 4)
   heading("IN")
@@ -992,8 +1051,10 @@ function ns.UpdatePlan()
       window.tie:SetState(setup.bosses[chosenBoss])
     end
     rules.title:SetText("WHAT " .. setup.name:upper() .. " IS FOR")
-    for kind, chip in pairs(window.kinds) do chip:SetState(setup.kinds[kind]) end
-    for biome, chip in pairs(window.biomes) do chip:SetState(setup.biomes[biome]) end
+    local forKinds, forBiomes, theirs = Rules(setup)
+    window.follow:SetState(theirs)
+    for kind, chip in pairs(window.kinds) do chip:SetState(forKinds[kind]) end
+    for biome, chip in pairs(window.biomes) do chip:SetState(forBiomes[biome]) end
     height = height + window.bodyHeight
   else
     window.empty:ClearAllPoints()

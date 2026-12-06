@@ -36,6 +36,9 @@ The marks show which items have a bonus. This part says what to put on, and does
   | **Tie to this boss** | The setup in view for the boss picked (`*`), whatever the boss is |
   | A square | Click: the next trinket goes here. Right-click: empty. An item can be dropped on it |
   | **Advanced** | The kinds and biomes of the setup in view, to set by hand |
+
+  A setup you start yourself is for what its trinkets have a bonus for ("In Marsh and Swamp (from its
+  trinkets)"), in dungeons and out. Advanced overrides that; one started for a boss is for that boss alone.
   | `?` on a row, or a right-click on it | The Mappings page on that boss, to say what it is |
 - **The card** (`/biome card`): a small movable window inside dungeons and raids. It names the next boss,
   shows the setup that fits it, and **Wear** puts it on. With no setup it suggests your trinkets with a bonus.
@@ -52,6 +55,7 @@ The marks show which items have a bonus. This part says what to put on, and does
 | The window (pages: Plan, Mappings, Settings) | minimap button |
 | Straight to a page | `/biome setups` (Plan), `/biome config` (Settings) |
 | The next-boss card on or off | `/biome card`, or its chip on the Settings page |
+| The card lost under something | Settings page: **Put it back at its first place**, then drag it where you want it |
 | What the client reveals about your target | `/biome target` |
 | Tooltip line / minimap button on or off | `/biome tooltip`, `/biome minimap` |
 | Drop all your own mappings | `/biome reset` |
