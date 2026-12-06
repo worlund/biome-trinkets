@@ -21,6 +21,9 @@ Inside a dungeon the target's kind is hidden, so step 2 falls back in this order
 
 - A setup: `{ name, t1, t2, bosses, kinds, biomes }` in `BiomeTrinketsDB.setups.list`. `Fit` scores it for a
   boss: 4 assigned to the boss, 3 kinds and biomes both fit, 2 kinds, 1 biomes. Empty setups are skipped.
+- What a setup is for (`Rules`): its `kinds` and `biomes`. With both empty and `manual` not set, those its
+  own trinkets have a bonus for, worked out each time, never stored. A chip set by hand copies them in and
+  sets `manual`.
 - The next boss: the boss in effect (`ns.Boss`), else the first alive after the last kill, in the game's order.
 - `PlanFor(boss, biomes, places)` gives the setup's trinkets, or with no setup the owned trinkets with a bonus
   there. The card (`ns.Recommend`) and every row of the window go through it, so they cannot disagree.
@@ -101,7 +104,8 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | The border on its black backing; an item for a kind with no type recognised (Dinosaurs); the tooltip saying the game hides the target, in The Shaper's Terrace (2026-12-06) | Whether a target's name is readable in a dungeon |
 | Target's kind hidden in Scholomance, rank readable | Whether the target's tooltip is readable in a dungeon |
 | Settings window draws; own-mapping chips shown | Target's kind outdoors |
-| The plan as its own window (2026-12-06): rows, kinds, suggested trinkets and the save chip for Stratholme, picked from the Southern Barrens | The plan as a page of the one window; the trinkets under it; the card; putting trinkets on |
+| The plan as its own window (2026-12-06): rows, kinds, suggested trinkets and the save chip for Stratholme, picked from the Southern Barrens | The card; putting trinkets on |
+| The one window on its Plan page (2026-12-06, The Drowned City): pages' chips, `?` on bosses without a kind, a saved setup on the rows, your trinkets lit and dimmed, the Advanced chips at the side | The Mappings and Settings pages in the one window; a setup that follows its trinkets |
 | Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Minimap button; area names from IDs; sets |
 
 ## Pitfalls
@@ -123,6 +127,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | A window of every kind and biome to tick (37 chips) before any boss | The data already says what each boss is: the window leads with that, a row a boss. Rules by hand sit behind Advanced |
 | Two windows, one for setups and one for settings | One job, one window: pages. What a boss is gets corrected from its row (`?`, right-click), not by finding it in another window |
 | A list of your trinkets that opens on a click and shows only the best two a boss | All of them, always on the page, lit for what is picked: the choice is seen, not looked up |
+| A setup with two trinkets in it and nothing it is for, until chips are found behind Advanced (seen in game) | The trinkets say what it is for. Advanced only overrides |
 | Assuming bosses are done in order | True in most raids, not in many dungeons. The order is only the card's first guess; the name on it is a button |
 | Swapping gear automatically on a guess | A wrong guess would change gear unasked. The card offers; the player clicks Wear |
 | One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |
