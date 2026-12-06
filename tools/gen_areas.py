@@ -77,7 +77,7 @@ def main() -> int:
     by_map = {}
     for r in game.rows("DungeonEncounter"):
         by_map.setdefault(int(r["MapID"]), []).append(r)
-    out += ["-- The bosses of each dungeon and raid, in the game's order: map number -> name, { boss name, encounter IDs }.",
+    out += ["-- The bosses of each dungeon and raid, in the game's order: map number -> name, raid or not, { boss name, encounter IDs }.",
             "ns.INSTANCES = {"]
     boss_count = 0
     for map_id in sorted(by_map):
@@ -90,7 +90,8 @@ def main() -> int:
                 bosses.setdefault(r["Name_lang"], []).append(int(r["ID"]))
         if not bosses:
             continue
-        out.append(f'  [{map_id}] = {{ name = {lua_string(row["MapName_lang"])}, bosses = {{')
+        raid = ", raid = true" if row["InstanceType"] == "2" else ""
+        out.append(f'  [{map_id}] = {{ name = {lua_string(row["MapName_lang"])}{raid}, bosses = {{')
         for name, ids in bosses.items():
             out.append(f'    {{ {lua_string(name)}, {", ".join(map(str, sorted(ids)))} }},')
             boss_count += 1

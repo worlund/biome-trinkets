@@ -107,6 +107,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Trash in a dungeon expected to be recognised | Its type is hidden and it is no boss. Only its name (if readable: `KIND_WORDS`, `KIND_NAME_PARTS`) or the place (`PLACE_KINDS`, or the player's own mapping) can say what it is |
 | Expecting the target to say which boss it is | In a dungeon nothing does before the pull. So every boss still alive counts until a fight names one or the player picks one; a wipe keeps the boss |
 | Asking the player to pick the boss first | Nobody did (the first player to try it targeted the boss and waited). The default has to work with no click |
+| Making the player stand in a dungeon to set something up for it | Setups are planned beforehand. Anything listed per dungeon has a picker over every dungeon and raid |
 | Assuming bosses are done in order | True in most raids, not in many dungeons. The order is only the card's first guess; the name on it is a button |
 | Swapping gear automatically on a guess | A wrong guess would change gear unasked. The card offers; the player clicks Wear |
 | One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |

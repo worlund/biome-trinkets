@@ -21,7 +21,9 @@ local BIOME_ORDER = { "forest", "marsh", "wasteland", "desert", "snowy", "mounta
   "volcanic" }
 
 local db          -- BiomeTrinketsDB.setups
-local card, window, bossList
+local card, window, bossList, instanceList
+local chosenInstance -- the dungeon or raid picked in the Setups window; nothing: the one you are in
+local lastInstance   -- the one you were in when that was picked: walking in or out lets go of the pick
 local editing = 1 -- which setup the window shows
 local waiting     -- { item, item }: asked for in combat, put on when it ends
 
@@ -394,6 +396,51 @@ local function NewSetup()
   Changed()
 end
 
+-- The dungeon or raid whose bosses the window lists: the one picked there, else the one you are in.
+local function ViewedInstance()
+  local _, _, here = ns.Instance()
+  if here ~= lastInstance then chosenInstance, lastInstance = nil, here end
+  local name, bosses, id = ns.Instance(chosenInstance)
+  return name, bosses, id
+end
+
+-- Every dungeon and raid, to pick one from: so a setup can be tied to a boss from anywhere.
+local function ShowInstanceList()
+  local instances = ns.InstanceList()
+  if not instanceList then
+    instanceList = CreateFrame("Frame", "BiomeTrinketsInstanceList", UIParent, "BackdropTemplate")
+    instanceList:SetFrameStrata("FULLSCREEN_DIALOG")
+    instanceList:SetClampedToScreen(true)
+    Backdrop(instanceList)
+    instanceList.chips = {}
+    UISpecialFrames = UISpecialFrames or {}
+    table.insert(UISpecialFrames, "BiomeTrinketsInstanceList")
+  end
+  local width, columns = 132, 3
+  local _, _, viewed = ViewedInstance()
+  for index, entry in ipairs(instances) do
+    local chip = instanceList.chips[index]
+    if not chip then
+      chip = Chip(instanceList, "", width, function(self)
+        chosenInstance = self.instanceID
+        instanceList:Hide()
+        UpdateWindow()
+      end)
+      chip:SetPoint("TOPLEFT", instanceList, "TOPLEFT", PAD + ((index - 1) % columns) * (width + 4),
+        -PAD - math.floor((index - 1) / columns) * ROW)
+      instanceList.chips[index] = chip
+    end
+    chip.instanceID, chip.label = entry.id, entry.name .. (entry.raid and " (raid)" or "")
+    chip:SetState(entry.id == viewed)
+    chip:Show()
+  end
+  for index = #instances + 1, #instanceList.chips do instanceList.chips[index]:Hide() end
+  instanceList:SetSize(2 * PAD + columns * width + (columns - 1) * 4, 2 * PAD + math.ceil(#instances / columns) * ROW)
+  instanceList:ClearAllPoints()
+  instanceList:SetPoint("TOPLEFT", window, "TOPRIGHT", 4, 0)
+  instanceList:Show()
+end
+
 local function BuildWindow()
   window = CreateFrame("Frame", "BiomeTrinketsSetups", UIParent, "BackdropTemplate")
   window:SetFrameStrata("DIALOG")
@@ -407,6 +454,9 @@ local function BuildWindow()
   window:SetScript("OnDragStop", window.StopMovingOrSizing)
   UISpecialFrames = UISpecialFrames or {}
   table.insert(UISpecialFrames, "BiomeTrinketsSetups")
+  window:SetScript("OnHide", function()
+    if instanceList then instanceList:Hide() end
+  end)
   local inner = WIDTH - 2 * PAD
 
   window.title = Text(window, 13)
@@ -529,7 +579,13 @@ local function BuildWindow()
   window.kinds = chips(KIND_ORDER, ns.KIND_NAMES, "kinds", 4)
   heading("IN")
   window.biomes = chips(BIOME_ORDER, ns.BIOME_NAMES, "biomes", 2)
-  window.bossLabel = heading("")
+  window.bossLabel = heading("FOR BOSSES OF")
+  -- Which dungeon or raid: the one you are in, or any other from the list this opens.
+  window.instance = Chip(body, "", inner, function()
+    if instanceList and instanceList:IsShown() then instanceList:Hide() else ShowInstanceList() end
+  end)
+  window.instance:SetPoint("TOPLEFT", body, "TOPLEFT", PAD, y)
+  y = y - ROW - 4
   window.bossTop = y
   window.bossChips = {}
   window.bodyHeight = -y
@@ -594,9 +650,10 @@ function UpdateWindow()
   window.noSuggestion:SetText((next(kinds) or next(biomes)) and "None of your trinkets has a bonus there."
     or "Pick what it is for below, and your trinkets with a bonus there show here.")
 
-  -- The bosses of the dungeon you are in: a click assigns this setup to one.
-  local instance, bosses = ns.Instance()
-  window.bossLabel:SetText(instance and ("FOR BOSSES OF " .. instance:upper()) or "FOR BOSSES: OPEN THIS INSIDE A DUNGEON OR RAID")
+  -- The bosses of the dungeon or raid in view: a click assigns this setup to one.
+  local instance, bosses = ViewedInstance()
+  window.instance.label = instance and (instance .. "   (click for another)") or "Pick a dungeon or raid"
+  window.instance:SetState(false)
   bosses = bosses or {}
   local half = (inner - 4) / 2
   for index, entry in ipairs(bosses) do

@@ -24,7 +24,8 @@ Type `/biome` in game to check it sees where you are.
 The marks show which items have a bonus. This part says what to put on, and does it in one click.
 
 - **Setups** (`/biome setups`): two trinkets and what they are for: bosses, kinds of enemy, biomes. The window
-  offers the trinkets you own that have a bonus there.
+  offers the trinkets you own that have a bonus there. Bosses are picked from the dungeon or raid you are in,
+  or from any other in its list.
 - **The card** (`/biome card`): a small movable window inside dungeons and raids. It names the next boss,
   shows the setup that fits it, and **Wear** puts it on. With no setup it suggests your trinkets with a bonus.
 - **Which boss is next** is a guess: the first still alive after the last kill. Click the boss's name to pick

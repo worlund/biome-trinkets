@@ -1171,6 +1171,40 @@ Go("Wetlands")
 Check("/biome card turns it off", card.shown, false)
 SlashCmdList.BIOMETRINKETS("card")
 Check("and on again", card.shown, true)
+-- Any dungeon or raid can be picked in the Setups window, from anywhere.
+Go("Tanaris")
+Click(window.tabs[1])
+Check("outside a dungeon the window asks which one", window.instance.text.text, "Pick a dungeon or raid")
+Check("and lists no boss", WindowBoss("Hakkar"), nil)
+Click(window.instance)
+local picker = BiomeTrinketsInstanceList
+Check("a click opens the list of dungeons and raids", picker.shown, true)
+Check("dungeons come first", picker.chips[1].label:find("(raid)", 1, true), nil)
+local function Pick(label)
+  for _, chip in ipairs(picker.chips) do
+    if chip.shown and chip.label == label then
+      Click(chip)
+      return true
+    end
+  end
+  return false
+end
+Check("raids are in it, marked as such", Pick("Zul'Gurub (raid)"), true)
+Check("picked: the list closes", picker.shown, false)
+Check("the window names it", window.instance.text.text:find("Zul'Gurub", 1, true) ~= nil, true)
+Check("and lists its bosses", WindowBoss("Hakkar") ~= nil, true)
+Click(WindowBoss("High Priest Thekal"))
+Check("a setup tied to a boss without being in the raid", setups.list[1].bosses.highpriestthekal, true)
+Check("its suggestions follow: what you own against that boss", window.suggestions[1].itemID, ESSENCE)
+Go("Sunken Temple", "", "Sunken Temple", 109)
+Check("walking into a dungeon shows that one instead", WindowBoss("Hazzas") ~= nil and WindowBoss("Hakkar") == nil, true)
+Click(window.instance)
+Pick("Zul'Gurub (raid)")
+Check("another can still be picked from inside", WindowBoss("Hakkar") ~= nil, true)
+Check("nobody is dead in a raid you are not in", WindowBoss("Hakkar").alpha ~= 0.35, true)
+Click(window.instance)
+window.scripts.OnHide(window)
+Check("closing the window closes the list", picker.shown, false)
 setups.list = {}
 game.now = game.now + 4 * 3600
 Go("Scholomance", "", "Scholomance")

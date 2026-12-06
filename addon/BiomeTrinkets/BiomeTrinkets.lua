@@ -870,15 +870,31 @@ function ns.Now() return active, kinds, kindSource, kindHidden end
 function ns.Effective(subject, id, field) return EffectiveSet(subject, id, field) end
 
 -- The dungeon or raid you are in: its name and its bosses in the game's order, or nothing.
-function ns.Instance()
-  local instance = instanceID and ns.INSTANCES and ns.INSTANCES[instanceID]
+-- With a map number: that dungeon or raid, wherever you are (nobody is dead in one you are not in).
+function ns.Instance(mapID)
+  local id = mapID or instanceID
+  local instance = id and ns.INSTANCES and ns.INSTANCES[id]
   if not instance then return nil end
   local list = {}
   for _, entry in ipairs(instance.bosses) do
     local key = Key(entry[1])
-    list[#list + 1] = { key = key, name = entry[1], dead = killed[key] or false }
+    list[#list + 1] = { key = key, name = entry[1], dead = id == instanceID and killed[key] or false }
   end
-  return instance.name, list
+  return instance.name, list, id
+end
+
+-- Every dungeon and raid with a boss list: { id, name, raid }, dungeons first, each by name.
+function ns.InstanceList()
+  local list = {}
+  for id, instance in pairs(ns.INSTANCES or {}) do
+    list[#list + 1] = { id = id, name = instance.name, raid = instance.raid or false }
+  end
+  table.sort(list, function(a, b)
+    if a.raid ~= b.raid then return b.raid end
+    if a.name ~= b.name then return a.name < b.name end
+    return a.id < b.id
+  end)
+  return list
 end
 
 -- The boss in effect and why ("target", "fight", "picked"), or nothing.
