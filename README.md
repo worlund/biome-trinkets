@@ -3,8 +3,11 @@
 A WoW Forever addon (client 1.60.1, interface 16001) for trinkets with a biome, place or creature bonus.
 
 - **Raid card**: in Onyxia's Lair, Hyjal Summit and The Barrow Deeps, a small card at the top left names the bosses
-  likely next. For each it shows what it is (creature type), the biomes where it is fought, and your trinkets that
-  fit it.
+  likely next. For each: what it is (creature type), the biomes you have something for, and its **plan**: the gear to
+  wear and the consumables to use, each with its state, and what is left to do ("1 to equip · 1 to use").
+- **Window** (`/biome`): per raid, each boss's plan and the lists to change it from: your gear that fits (any slot,
+  bank included), the boss-specific consumables, and what fits that you do not have. **Whole raid**: what the plans
+  need you to bring, and what would help the most bosses.
 - **Marks**: items whose bonus is active get a green edge in the trinket menu addon it supports (bar, lists, pinned
   lists) and a line in their tooltips. That means a biome or place bonus where you are, and in a raid a creature bonus
   against the next boss. The trinket menu addon is optional and not modified (`OptionalDeps` in the `.toc`).
@@ -21,15 +24,29 @@ A WoW Forever addon (client 1.60.1, interface 16001) for trinkets with a biome, 
 | Do | How |
 |---|---|
 | Open the window | `/biome`, or its entry in the addon list's menu |
-| Choose trinkets for a boss | Window, the boss's row: click one of your trinkets (two at most). Click a chosen one to take it out |
-| Set the card in combat | Window: **Stays**, **Fades**, **Hides** or **Card off** |
-| Move the card | Window: **Move the card**, drag it, **Lock the card**. **Put it back** returns it to its first place |
-| See the card outside a raid | Window: **Preview the card** (the raid in view). Click a boss's name to see its fight, in combat as set; again to end it. Closing the window ends the preview |
+| Set your role | Window, top right: **Role** (click to change; a `?` means not set yet). Plans and lists keep to it |
+| See a boss's plan | Window: the boss in the list. The plan is chosen for you (**Auto**: your two best trinkets for it, the consumables you carry) |
+| Choose a boss's trinkets | Click one of the plan's two trinket slots: every trinket you have, those with a bonus for the boss first. Right-click a slot to empty it |
+| Change a plan | Tick or untick gear and consumables in the lists. **Reset to auto** goes back. Right-click a plan icon: out of the plan |
+| Put gear on | Click a `?` icon on the card, out of combat. A trinket takes the place of the one shown with a minus |
+| Use a consumable | Click its `?` icon on the card, in a raid, out of combat. An oil or stone goes on your weapon (the second weapon once the first has it) |
+| Prepare for the raid | Window: **Whole raid**. **Before you go** says what to fetch, get or stock up on |
+| See everything | Untick **Only what I would use** (your class, role and level) |
+| Set the card | Window, bottom: **Show it**; **In combat**: **Stays**, **Fades** or **Hides**; **Move**, **Reset position** |
+| See the card outside a raid | Window: **Preview** (the raid in view). **Show as in combat**: the chosen boss's fight. Closing the window ends it |
 | See what the addon sees | `/biome where`: place, biomes, next bosses, the subzone of each boss pulled |
+| Link an item | Shift-click its line |
 
-On the card, a boss's trinkets are those you chose for it, else your trinkets that fit it (creature first, then place,
-then biome). A green line under an icon: you wear it. `+?` after the biomes: that fight's subzone is not known yet. The
-addon adds it once the boss is pulled.
+| On an icon | Means |
+|---|---|
+| Tick | On you: worn, or the buff or weapon enchant is on |
+| Question mark | In your bags: put it on, or use it before the pull |
+| Cross | Not with you: in the bank, or not owned |
+| Minus, grey | Worn, and the plan takes it off |
+
+Tags and kinds are lit when something of yours (for your role) has a bonus for them. A bonus's size ("+42 AP",
+"x3 dmg proc") is read from the item's English tooltip; on another client language it is not shown. `?` among a
+boss's biomes: that fight's subzone is not known yet; the addon adds it once the boss is pulled.
 
 ## Which boss is next
 

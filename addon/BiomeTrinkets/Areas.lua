@@ -114,6 +114,44 @@ ns.KNOWN_KIND_ITEMS = {
   [289302] = { "dragonkin" },
 }
 
+-- Consumables the tables show to be stronger against a kind of creature: item ID -> kinds. Same rule.
+ns.KIND_CONSUMABLES = {
+  [9224] = { "demon" }, -- Potion of Demon Slaying
+  [20620] = { "undead" }, -- Holy Mightstone
+  [23122] = { "undead" }, -- Consecrated Sharpening Stone
+  [23123] = { "undead" }, -- Blessed Wizard Oil
+  [250954] = { "elemental" }, -- Potion of Elemental Purging
+  [250955] = { "beast" }, -- Potion of Beast Slaying
+  [273472] = { "beast" }, -- Enchant Weapon - Minor Beastslayer
+  [273506] = { "beast" }, -- Enchant Weapon - Lesser Beastslayer
+  [273507] = { "elemental" }, -- Enchant Weapon - Lesser Elemental Slayer
+  [273533] = { "demon" }, -- Enchant Weapon - Demonslaying
+  [273590] = { "mechanical" }, -- Enchant Weapon - Dismantle
+}
+
+-- What each consumable above puts on you: aura = its buff's spell, enchant = the weapon enchant it gives
+-- (permanent for enchant scrolls); for = what it raises ("ap" attack power, "spell" spell damage, "melee" a
+-- melee weapon's damage), from its text: who would use it.
+ns.CONSUMABLE_EFFECTS = {
+  [9224] = { aura = 11406, ["for"] = "ap" },
+  [20620] = { aura = 24833, ["for"] = "ap" },
+  [23122] = { enchant = 2684, ["for"] = "ap" },
+  [23123] = { enchant = 2685, ["for"] = "spell" },
+  [250954] = { aura = 1252558, ["for"] = "spell" },
+  [250955] = { aura = 1252559, ["for"] = "ap" },
+  [273472] = { enchant = 249, permanent = true, ["for"] = "melee" },
+  [273506] = { enchant = 853, permanent = true, ["for"] = "melee" },
+  [273507] = { enchant = 854, permanent = true, ["for"] = "melee" },
+  [273533] = { enchant = 912, permanent = true, ["for"] = "melee" },
+  [273590] = { enchant = 7210, permanent = true, ["for"] = "melee" },
+}
+
+-- Bonus items only some classes may use: item ID -> one bit per class ID (bit 0: Warrior).
+ns.ITEM_CLASSES = {
+  [6953] = 2,
+  [249397] = 2,
+}
+
 -- Biome areas that lie inside another area: area ID -> the area it is in.
 ns.AREA_PARENTS = {
   [35] = 33,
