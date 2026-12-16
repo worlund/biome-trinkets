@@ -1,6 +1,7 @@
 # Learnings
 
-Client 1.60.1, interface 16001. Tables of build 71427. Rewritten 2026-12-16 for the raid card.
+Client 1.60.1, interface 16001. Tables of build 71427. Rewritten 2026-12-16 for the raid card; the plans added
+2026-12-17.
 
 ## How it works
 
@@ -16,6 +17,13 @@ Client 1.60.1, interface 16001. Tables of build 71427. Rewritten 2026-12-16 for 
    boss. Runs after each redraw of the trinket menu's lists and after every refresh.
 6. The core calls each function in `ns.listeners` after a refresh: the card (`Hud.lua`) and the window
    (`Options.lua`) follow through that.
+7. **Your gear**: worn, in the bags and (as `GetItemCount(id, true)` counts it) in the bank; any slot with a bonus.
+8. **A bonus's worth**: read from the item's tooltip line that names why it counts here (`ns.BonusInfo`): its size,
+   the stat, on use or by chance, the roles it is for, and whether it names only some of a kind ("Earth Elementals").
+   English only. A text hidden or still loading is not read (and not remembered as unread).
+9. **Plan** (`ns.Plan`), per character and boss: the gear and consumables you chose, or chosen for you: the two
+   trinkets your role cares for most (`PRIORITY`), not far below those you wear, and the consumables for your role you
+   carry (one coating per weapon). Enchant scrolls are never in a plan.
 
 Removed with the raid card: reading the target's kind, place kinds, per-dungeon boss kinds, the recorder, setups, own mappings,
 mark styles and the minimap button. Inside dungeons and raids the target says nothing (below), so all of it guessed.
@@ -33,6 +41,11 @@ mark styles and the minimap button. Inside dungeons and raids the target says no
 | Which bosses are dead on the lockout | `C_RaidLocks.IsEncounterComplete(mapID, encounterID, difficultyID)`, in the client's docs. Not yet seen in game. `RequestRaidInfo()` refreshes it |
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
 | Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText`. Incomplete until the item is loaded |
+| Combat starting | `PLAYER_REGEN_DISABLED` fires before `InCombatLockdown()` is true: take combat from the event |
+| A consumable on you | Buff: `C_UnitAuras.GetPlayerAuraBySpellID(spell)`. Oil or stone: `GetWeaponEnchantInfo()` 4th and 8th returns (enchant IDs). Enchant scroll: the item link's enchant field (slots 16, 17). IDs from `SpellEffect` (`CONSUMABLE_EFFECTS`) |
+| Items in the bank | `GetItemCount(id, true)` minus `GetItemCount(id)`, once the bank was opened |
+| Putting gear on | `C_Item.EquipItemByName(id, slot)`, out of combat only |
+| Using an item | Only a secure button (`SecureActionButtonTemplate`, `type` "macro", `macrotext` "/use item:ID" and for a coating "/use 16"). Made, placed and set out of combat only; on `PLAYER_REGEN_DISABLED` (before the lockdown) unanchored and hidden, so the card is never tied to a protected frame in a fight |
 | Line in every item tooltip | `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, fn)` |
 
 - Anything may come back as a **secret value**: no comparing, arithmetic, indexing or string methods on it.
@@ -88,6 +101,11 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Encounter events with readable IDs; the target hidden (dungeons, 2026-12-06 to 2026-12-14) | |
 | The card's preview for Hyjal Summit: title, three bosses, kinds, biomes, "no trinket fits" (outside a raid, 2026-12-16) | |
 | The window: chips, thirteen rows, kinds, biomes, empty Wear slots, footer (2026-12-16). Five biomes were cut off and two headings printed over each other: fixed | |
+| The tooltip line "Bonus against Demons" on Royal Seal of Eldre'Thalas (2.1, 2026-12-17) | The window and card of 2026-12-17 (plans, roles, whole raid, trinket picker): only offline renders so far |
+| | Equipping from a click; the 30 s lock on a trinket's use after it is put on |
+| | Using a consumable from the card (its secure button); an oil or stone landing on the weapon |
+| | Aura and enchant IDs of the consumables against what the client returns; the last state kept in combat |
+| | Whether tooltip lines are readable in a raid and in combat; `GetItemCooldown`'s third return |
 
 ## Pitfalls
 
@@ -111,3 +129,9 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Test firing events the addon never registered | The test's `Fire` only delivers registered events |
 | Python in a Bash heredoc with apostrophes | Fails. Write the script to a file and run it |
 | `/reload` after adding a file to the `.toc` | Not enough. Restart the client |
+| A number read from a tooltip line with two stats | Holy Mightstone: 300 AP and 400 spell damage. Take the number tied to the stat (`Anchored`), the one your role cares for first |
+| "This chance is doubled" read as the doubled amount | Uther's Strength showed "+432 dmg". A chance made bigger is "x2 chance" |
+| A bonus not understood counted for every role | A resistance seal went into a warrior's plan. Three answers: yes, no, not understood (`ForRole`) |
+| A tooltip read in a fight remembered | Its lines were secret: the item stayed "not understood" all session. Read only a whole, visible text |
+| Plans for the account | An alt saw the main's plan. Plans are per character (`ns.Mine`) |
+| A sort comparing values of different stats | `table.sort` needs one order: compare by fixed keys (`Worth`), never "only when the stats match" |

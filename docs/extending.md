@@ -46,6 +46,8 @@ All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
 | **Biome item** | `BIOME_ITEMS[itemID] = { "<biome>", ... }` |
 | **Place item** | `PLACE_ITEMS[itemID] = { "<zone>", ... }` |
 | **Creature item** | Usually nothing: `gen_areas.py` lists it from the tables, and an item newer than the tables is read from its tooltip. To overrule both, `KIND_ITEMS[itemID] = { "<kind>" }` |
+| **Creature consumable** | Nothing: `gen_areas.py` writes `KIND_CONSUMABLES` (consumables, class 0 or 15, whose text names a kind), `CONSUMABLE_EFFECTS` (its buff's spell or weapon enchant, and what it raises: `ap`, `spell` or `melee`) and `ITEM_CLASSES` (bonus items one class may use) |
+| **New wording of a bonus** | `STATS` in `BiomeTrinkets.lua` (stat word, short name, roles); words for no role in `NO_ROLE` |
 | **Creature kind** | `KIND_NAMES`, `KIND_WORDS`; for a creature type also `KIND_ONE` |
 | **New wording in tooltips** | Biome: `BIOME_WORDS` (with "areas") or `BIOME_PHRASES` (without). Creature: `VERSUS_WORDS` / `VERSUS_PHRASES` in `BiomeTrinkets.lua` |
 | **Whole new biome** | Its AreaGroup into `BIOME_GROUPS` in `tools/gamedata.py`; then `BIOME_NAMES`, `BIOME_SHORT`, `BIOME_PLACES`, `BIOME_WORDS` |
