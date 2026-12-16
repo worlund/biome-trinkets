@@ -1,22 +1,26 @@
 # Biome Trinkets
 
-WoW Forever addon that marks items whose biome, place or creature bonus is active. See `README.md` for the layout.
+WoW Forever addon: a raid card with the next bosses and the trinkets to wear, and marks on items whose biome, place or
+creature bonus is active. See `README.md` for the layout.
 
 Read before changing anything:
 
 - `docs/learnings.md`: client limits, data sources, the trinket menu's hook points, pitfalls
-- `docs/extending.md`: the steps for new zones, items, sets and creature kinds
+- `docs/extending.md`: the steps for new zones, items, sets, creature kinds and raids
+- `docs/raids.md`: each raid's bosses, kinds, subzones, routes and where each fact comes from
 
 ## Rules
 
 - The lists come from the game's data tables, not from guide sites or memory. Check with `tools\audit_db.py`.
+  Boss kinds are their creatures' types: check with `tools\boss_kinds.py`.
 - Never edit `Areas.lua` by hand. Run `tools\gen_areas.py`.
 - After any change, from the project root (Python 3 with `lupa`):
 
       python tools\test.py
       python tools\mutate.py
 
-  After a change to `Data.lua`, also `python tools\audit_db.py <folder with the tables>`.
+  After a change to `Data.lua`, also `python tools\audit_db.py <folder with the tables>`; after one to `RAIDS`,
+  also `python tools\boss_kinds.py --wowhead`.
 - A new behaviour gets a check in `tools\test.lua` and a break in `tools\mutate.py` that the check catches.
 - Offline checks prove the logic, not the game. Say which was done. Record what is seen in game in
   `docs/learnings.md` the same day.

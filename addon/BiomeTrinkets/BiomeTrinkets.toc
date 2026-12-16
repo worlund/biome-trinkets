@@ -1,11 +1,11 @@
 ## Interface: 16001
 ## Title: Biome Trinkets
-## Notes: Marks the trinkets and other items that are stronger in the area you are in or against what you are fighting, in Forever Trinket Menu and in item tooltips. Setups and a next-boss card say what to wear. /biome shows what it sees, /biome config opens the settings.
+## Notes: In raids, a small card names the bosses likely next, what each is, and which of your trinkets to wear for it. Marks the items whose biome or creature bonus is active in Forever Trinket Menu and in tooltips. /biome opens the window.
 ## Version: 1.8.1
 ## Category: Inventory
 ## X-Flavor: Forever
 ## X-License: MIT
-## OptionalDeps: ForeverTrinketMenu, LibStub, LibDataBroker-1.1, LibDBIcon-1.0
+## OptionalDeps: ForeverTrinketMenu
 ## SavedVariables: BiomeTrinketsDB
 ## IconTexture: 134413
 ## AddonCompartmentFunc: BiomeTrinkets_OnAddonCompartmentClick
@@ -13,5 +13,5 @@
 Data.lua
 Areas.lua
 BiomeTrinkets.lua
+Hud.lua
 Options.lua
-Setups.lua
