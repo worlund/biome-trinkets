@@ -3,8 +3,8 @@
 local _, ns = ...
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
-local WIDTH, ROW, ICON = 800, 30, 22
-local NAME_W, KIND_W, BIOME_W = 180, 100, 220
+local WIDTH, ROW, ICON = 830, 30, 22
+local NAME_W, KIND_W, BIOME_W = 180, 100, 250 -- five biomes fit (seen in game, 2026-12-16)
 local window
 local modeChips, raidChips = {}, {}
 local rows = {}
@@ -54,6 +54,13 @@ local function Slot(parent)
   return slot
 end
 
+-- The preview shows the fight of the boss clicked; the same boss again ends it.
+local function PreviewFight(id)
+  ns.previewing = true
+  ns.previewFight = ns.previewFight ~= id and id or nil
+  ns.Refresh()
+end
+
 local function Row(index)
   if rows[index] then return rows[index] end
   local row = CreateFrame("Frame", nil, window)
@@ -64,6 +71,10 @@ local function Row(index)
   row.stripe:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0)
   row.name = Text(row, "GameFontHighlight", NAME_W)
   row.name:SetPoint("LEFT", row, "LEFT", 4, 0)
+  row.pick = CreateFrame("Button", nil, row) -- the name: a click previews the card during this boss's fight
+  row.pick:SetPoint("LEFT", row, "LEFT", 0, 0)
+  row.pick:SetSize(NAME_W, ROW)
+  row.pick:SetScript("OnClick", function() PreviewFight(row.bossID) end)
   row.kinds = Text(row, nil, KIND_W)
   row.kinds:SetPoint("LEFT", row, "LEFT", 4 + NAME_W, 0)
   row.biomes = Text(row, nil, BIOME_W)
@@ -103,6 +114,8 @@ local function Update()
   window.move.label:SetText(db.hud.locked and "Move the card" or "Lock the card")
   window.move:SetOn(not db.hud.locked)
   for mapID, chip in pairs(raidChips) do chip:SetOn(mapID == ns.preview) end
+  window.preview.label:SetText(ns.previewing and "End the preview" or "Preview the card")
+  window.preview:SetOn(ns.previewing)
 
   local mapID = ns.preview
   local owned = ns.Owned()
@@ -112,7 +125,13 @@ local function Update()
     local boss, row = entry.boss, Row(index)
     row.bossID = boss.id
     row.name:SetText((boss.shown or boss.name) .. (entry.dead and "  (dead)" or ""))
-    if entry.dead then row.name:SetTextColor(0.5, 0.5, 0.5) else row.name:SetTextColor(1, 1, 1) end
+    if boss.id == ns.previewFight then
+      row.name:SetTextColor(1, 0.82, 0)
+    elseif entry.dead then
+      row.name:SetTextColor(0.5, 0.5, 0.5)
+    else
+      row.name:SetTextColor(1, 1, 1)
+    end
     local _, kinds, biomes = ns.BossLine(boss, mapID)
     row.kinds:SetText(kinds)
     row.biomes:SetText(biomes)
@@ -141,10 +160,13 @@ local function Update()
     row:Show()
   end
   for index = count + 1, #rows do rows[index]:Hide() end
-  window.none:SetShown(#owned == 0)
+  -- One line for the last column's heading: what it holds, or that you carry nothing for it. Two texts on that
+  -- line printed over each other (seen in game, 2026-12-16).
+  window.mineHead:SetText(#owned == 0 and "You carry no trinket with a biome or creature bonus"
+    or "Your trinkets with a bonus (bright: fits this boss)")
   window.footer:ClearAllPoints()
   window.footer:SetPoint("TOPLEFT", window, "TOPLEFT", 14, -118 - count * ROW)
-  window:SetHeight(150 + count * ROW)
+  window:SetHeight(164 + count * ROW)
 end
 
 local function Build()
@@ -162,6 +184,10 @@ local function Build()
   window:SetScript("OnDragStart", window.StartMoving)
   window:SetScript("OnDragStop", window.StopMovingOrSizing)
   window:SetScript("OnShow", Update)
+  window:SetScript("OnHide", function() -- the preview lasts only as long as the window
+    ns.previewing, ns.previewFight = false, nil
+    ns.Refresh()
+  end)
   UISpecialFrames = UISpecialFrames or {}
   table.insert(UISpecialFrames, "BiomeTrinketsWindow") -- Escape closes it
 
@@ -197,30 +223,35 @@ local function Build()
   left = 14
   for _, mapID in ipairs(RaidOrder()) do
     local chip = Chip(window, ns.RAIDS[mapID].name, function()
-      ns.preview = mapID
+      ns.preview, ns.previewFight = mapID, nil
       ns.Refresh()
     end)
     chip:SetPoint("TOPLEFT", window, "TOPLEFT", left, -68)
     left = left + chip:GetWidth() + 6
     raidChips[mapID] = chip
   end
+  window.preview = Chip(window, "Preview the card", function()
+    ns.previewing, ns.previewFight = not ns.previewing, nil
+    ns.Refresh()
+  end)
+  window.preview:SetWidth(120)
+  window.preview:SetPoint("TOPLEFT", window, "TOPLEFT", left + 14, -68)
 
   local heads = { { "Boss", 0 }, { "Is", NAME_W }, { "Biomes", NAME_W + KIND_W }, { "Wear", NAME_W + KIND_W + BIOME_W },
-    { "Your trinkets with a bonus (bright: fits this boss)", NAME_W + KIND_W + BIOME_W + ns.PRESET_MAX * (ICON + 4) + 14 } }
+    { "", NAME_W + KIND_W + BIOME_W + ns.PRESET_MAX * (ICON + 4) + 14 } }
   for _, head in ipairs(heads) do
     local text = Text(window, "GameFontDisableSmall")
     text:SetPoint("TOPLEFT", window, "TOPLEFT", 16 + head[2], -96)
     text:SetText(head[1])
+    window.mineHead = text -- the last
   end
-  window.none = Text(window, "GameFontDisableSmall")
-  window.none:SetPoint("TOPRIGHT", window, "TOPRIGHT", -16, -96)
-  window.none:SetText("you carry no trinket with a biome or creature bonus")
 
   window.footer = Text(window, "GameFontDisableSmall", WIDTH - 28)
   window.footer:SetWordWrap(true)
   window.footer:SetText("Click one of your trinkets to wear it for that boss (two at most); click a chosen one to take it out. "
     .. "Without a choice the card shows those that fit. \"+?\": the subzone of that fight is not known yet; "
-    .. "its biomes are added once the boss is pulled.")
+    .. "its biomes are added once the boss is pulled. Preview the card: as it looks in the raid in view. "
+    .. "Then click a boss's name to see its fight, in combat as set above.")
   window:Hide()
 end
 

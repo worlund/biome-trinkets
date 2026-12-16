@@ -80,12 +80,14 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 
 | Seen | Not yet seen |
 |---|---|
-| Addon loads; zone and subzone read (Western Plaguelands, 2026-12-05) | The raid card; the new window |
+| Addon loads; zone and subzone read (Western Plaguelands, 2026-12-05) | The raid card inside a raid; a fight's preview |
 | Instance name read (Scholomance: Haunted, Stronghold or City) | `C_RaidLocks.IsEncounterComplete` |
 | The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | `ENCOUNTER_START` in a raid |
 | The border on its black backing (2026-12-06) | A creature bonus marked against a boss |
 | Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Area names from IDs; sets |
 | Encounter events with readable IDs; the target hidden (dungeons, 2026-12-06 to 2026-12-14) | |
+| The card's preview for Hyjal Summit: title, three bosses, kinds, biomes, "no trinket fits" (outside a raid, 2026-12-16) | |
+| The window: chips, thirteen rows, kinds, biomes, empty Wear slots, footer (2026-12-16). Five biomes were cut off and two headings printed over each other: fixed | |
 
 ## Pitfalls
 
@@ -102,6 +104,8 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | A frame in the `MEDIUM` layer | Other addons' bars drew over it (seen in game). The card is in `HIGH`; the window can put it back |
 | A function called by the name in the docs, without its `Namespace` | `EquipItemByName` is nil; it is `C_Item.EquipItemByName`. The stand-in client gets only what the client has, where it has it |
 | A saved table that is there but partial | Check each field (`hud.locked` missing left the card unlocked: caught by the test) |
+| Bosses waiting for another ranked by list position only | Two of one wing showed before the others' first (seen in game). Each part (subzone, or area) has one first boss, open or waiting |
+| Two texts anchored on one line | They print over each other (seen in game). One text that changes |
 | Test stub returning a function for every unknown field | Frames return nil for unknown fields; the stub must too |
 | Secret stand-in caught by `type()` checks | The stand-in must report "string" / "number", or guards go untested |
 | Test firing events the addon never registered | The test's `Fire` only delivers registered events |

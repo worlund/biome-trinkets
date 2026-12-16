@@ -55,7 +55,11 @@ local function Widget(protected)
   function w:CreateFontString() return Widget() end
   function w:CreateTexture() return Widget() end
   function w:Show() self.shown = true; if self.scripts.OnShow then self.scripts.OnShow(self) end end
-  function w:Hide() self.shown = false end
+  function w:Hide()
+    local was = self.shown
+    self.shown = false
+    if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+  end
   function w:SetShown(on) self.shown = on and true or false end
   function w:IsShown() return self.shown end
   function w:EnableMouse(on) self.mouse = on and true or false end
@@ -383,6 +387,8 @@ Go("Hyjal Summit", "", "Hyjal Summit", 2981)
 Check("in Hyjal Summit", (ns.Raid()), 2981)
 local next1 = ns.Upcoming()
 Check("first: Bandalar", next1[1].boss.name, "Bandalar, Summit Guardian")
+Check("then the first boss of each wing, not two of one (seen in game, 2026-12-16)",
+  Names({ next1[2], next1[3], next1[4] }), "Old Gloomlurker, Ancient of Decay, Priestess of the Eclipse")
 Check("the raid lock was asked about this raid's difficulty", game.lockAsked[1] == 2981 and game.lockAsked[3], 0)
 Check("the card shows in a raid", card().shown, true)
 Check("its first row names Bandalar", select(2, ns.Card())[1].name.text, "Bandalar, Summit Guardian")
@@ -452,6 +458,10 @@ BiomeTrinketsDB.seen[3491] = { sub = "Shimmering Cavern" }
 Check("once pulled there: that subzone's", ns.BossLine(chillhowl, 3052), "Beast  \194\183  Cavern, Snowy")
 -- Two open bosses known to share a subzone: the first leads, the second waits behind the other parts' first.
 BiomeTrinketsDB.seen[3486] = { sub = "Shimmering Cavern" }
+for _, id in ipairs({ 3491, 3486, 3489, 3483, 3484 }) do BiomeTrinketsDB.seen[id] = { sub = "Shimmering Cavern" } end
+Check("an open boss before one behind the door, even of another part",
+  Names({ ns.Upcoming(3052)[1], ns.Upcoming(3052)[2], ns.Upcoming(3052)[3] }), "Chillhowl, Elder Tangleclaw, Khalith the Dreadspinner")
+for _, id in ipairs({ 3489, 3483, 3484 }) do BiomeTrinketsDB.seen[id] = nil end
 Check("the Barrow Deeps from outside: one boss a part",
   Names({ ns.Upcoming(3052)[1], ns.Upcoming(3052)[2], ns.Upcoming(3052)[3] }), "Chillhowl, Khalith the Dreadspinner, Well of Sorrow")
 BiomeTrinketsDB.seen[3486] = nil
@@ -590,7 +600,7 @@ SlashCmdList.BIOMETRINKETS("")
 local window = ns.Window()
 Check("/biome opens the window", window.shown, true)
 Check("on the raid you are in", ns.preview, 2981)
-Check("it is as tall as Hyjal's thirteen bosses", window.height, 150 + 13 * 30)
+Check("it is as tall as Hyjal's thirteen bosses", window.height, 164 + 13 * 30)
 SlashCmdList.BIOMETRINKETS("")
 Check("/biome again closes it", window.shown, false)
 SlashCmdList.BIOMETRINKETS("")
@@ -604,6 +614,8 @@ local row = FindRow("Nythus")
 Check("Nythus has a row", row ~= nil, true)
 Check("dead bosses say so", FindRow("Old Gloomlurker").name.text, "Old Gloomlurker  (dead)")
 Check("its kinds", row.kinds.text, "Dragonkin")
+local function Heading(prefix) return ns.Window().mineHead.text:sub(1, #prefix) == prefix end
+Check("the last column's heading says what it holds", Heading("Your trinkets with a bonus"), true)
 Check("trinkets that fit the boss come first, bright", row.mine[1].alpha, 1)
 local bags = game.bags
 game.bags = { HEART, EMBLEM, SEAL, RUNE, COLLAR, CANNON, SCANNED, 999003, 999010, 999030, 999031, REED }
@@ -612,6 +624,12 @@ local visible = 0
 for _, button in ipairs(row.mine) do visible = visible + (button.shown and 1 or 0) end
 Check("no more than the row holds", visible, 8)
 game.bags = bags
+Fire("BAG_UPDATE_DELAYED")
+local wornNow = { game.worn[13], game.worn[14] }
+game.bags, game.worn[13], game.worn[14] = {}, nil, nil
+Fire("BAG_UPDATE_DELAYED")
+Check("carrying none: the heading says so, in the same place", Heading("You carry no trinket"), true)
+game.bags, game.worn[13], game.worn[14] = bags, wornNow[1], wornNow[2]
 Fire("BAG_UPDATE_DELAYED")
 local mine = row.mine[1]
 mine.scripts.OnClick(mine)
@@ -630,9 +648,43 @@ for _, frame in ipairs(frames) do
   if frame.label and frame.label.text == "The Barrow Deeps" then frame.scripts.OnClick(frame) end
 end
 Check("a raid chip shows that raid", ns.preview, 3052)
-Check("the window's height follows", window.height, 150 + 9 * 30)
+Check("the window's height follows", window.height, 164 + 9 * 30)
+-- The preview: the card for the raid in view, outside raids; a boss's name plays its fight.
+local function Click(text)
+  for _, frame in ipairs(frames) do
+    if frame.label and frame.label.text == text and frame.scripts.OnClick then
+      frame.scripts.OnClick(frame)
+      return frame
+    end
+  end
+  error("no chip " .. text)
+end
+Check("no preview: no card outside a raid", card().shown, false)
+local previewChip = Click("Preview the card")
+Check("the preview shows the card", card().shown, true)
+Check("for the raid in view", card().title.text, "The Barrow Deeps  \194\183  preview")
+Check("the chip says how to end it", previewChip.label.text, "End the preview")
+local tangleclaw = FindRow("Elder Tangleclaw")
+tangleclaw.pick.scripts.OnClick(tangleclaw.pick)
+Check("a boss's name plays its fight: that boss alone", card().height, 22 + 32)
+Check("named on the card", select(2, ns.Card())[1].name.text, "Elder Tangleclaw")
+Check("and on the card's title", card().title.text, "The Barrow Deeps  \194\183  fighting  \194\183  preview")
+Check("as in combat: faded", card().alpha, 0.35)
+BiomeTrinketsDB.hud.mode = "hide"
+ns.Refresh()
+Check("set to hide: hidden in the fight", card().shown, false)
+BiomeTrinketsDB.hud.mode = "fade"
+tangleclaw.pick.scripts.OnClick(tangleclaw.pick)
+Check("its name again: the fight ends", card().height, 22 + 3 * 32)
+Check("out of combat again", card().alpha, 1)
+tangleclaw.pick.scripts.OnClick(tangleclaw.pick)
+Go("Hyjal Summit", "", "Hyjal Summit", 2981)
+Check("in a raid the card is the raid's, not the preview", card().title.text, "Hyjal Summit")
+Go("Mount Hyjal")
 BiomeTrinkets_OnAddonCompartmentClick()
 Check("the addon list's button toggles it", window.shown, false)
+Check("closing the window ends the preview", card().shown, false)
+Check("and its fight", ns.previewFight, nil)
 
 -------------------------------------------------------------------------------
 -- /biome where

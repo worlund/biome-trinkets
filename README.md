@@ -24,6 +24,7 @@ A WoW Forever addon (client 1.60.1, interface 16001) for trinkets with a biome, 
 | Choose trinkets for a boss | Window, the boss's row: click one of your trinkets (two at most). Click a chosen one to take it out |
 | Set the card in combat | Window: **Stays**, **Fades**, **Hides** or **Card off** |
 | Move the card | Window: **Move the card**, drag it, **Lock the card**. **Put it back** returns it to its first place |
+| See the card outside a raid | Window: **Preview the card** (the raid in view). Click a boss's name to see its fight, in combat as set; again to end it. Closing the window ends the preview |
 | See what the addon sees | `/biome where`: place, biomes, next bosses, the subzone of each boss pulled |
 
 On the card, a boss's trinkets are those you chose for it, else your trinkets that fit it (creature first, then place,
@@ -39,7 +40,8 @@ addon adds it once the boss is pulled.
 | 2 | The boss last lost to, until it dies |
 | 3 | Bosses of the subzone you stand in |
 | 4 | The first open boss of each wing |
-| 5 | Other open bosses, then those waiting for another (Hyjal's last three, the Barrow Deeps' door) |
+| 5 | Other open bosses |
+| 6 | Bosses waiting for another (a wing behind Bandalar, Hyjal's last three, the Barrow Deeps' door): each wing's first, then the rest |
 
 The card shows three, or only the boss being fought. Routes, sources and what is not known yet: [docs/raids.md](docs/raids.md).
 

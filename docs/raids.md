@@ -79,4 +79,4 @@ Den, Fungi Forest, Lair of the Seer (Marsh, Forest); Silken Hollow (Marsh); The 
 
 | Seen | Not yet seen |
 |---|---|
-| | The card; the raid lock; a pull noted; any boss's type in the cache |
+| The card's preview for Hyjal Summit (2026-12-16) | The card in a raid; the raid lock; a pull noted; any boss's type in the cache |
