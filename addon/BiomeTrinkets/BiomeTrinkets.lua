@@ -403,31 +403,35 @@ end
 
 -- The bosses still alive, the likeliest next first:
 --   0 the fight under way; 1 the one last lost; 2 those of the subzone you stand in;
---   3 the first open one of each part of the raid (wing, or a boss with no known subzone);
---   4 the other open ones; 5 those still waiting for another boss.
--- Bosses not in the raid you are in: by the raid lock only.
-function ns.Upcoming(mapID)
+--   3 open, and the first alive of its part of the raid (its subzone or area; a boss with neither known is a
+--     part of its own); 4 the other open ones; 5 waiting for another boss, first of its part; 6 the rest.
+-- Bosses not in the raid you are in: by the raid lock only, and `fight` (an encounter ID: the window's preview)
+-- counts as the fight under way.
+function ns.Upcoming(mapID, fight)
   mapID = mapID or raid
   local here = mapID == raid and raid ~= nil
   local spot = here and Spot() or nil
+  local now = fight
+  if here then now = engaged end
   local fronts, list = {}, {}
   for _, entry in ipairs(ns.Bosses(mapID)) do
     if not entry.dead then
       local boss = entry.boss
       local _, _, zone = BossPlace(boss, mapID)
+      local part = zone or boss.area or boss.id
+      local front = not fronts[part]
+      fronts[part] = true
       local tier
-      if here and boss.id == engaged then
+      if boss.id == now then
         tier = 0
       elseif here and boss.id == wiped then
         tier = 1
       elseif zone and zone == spot then
         tier = 2
-      elseif not entry.open then
-        tier = 5
+      elseif entry.open then
+        tier = front and 3 or 4
       else
-        local part = zone or boss.id
-        tier = fronts[part] and 4 or 3
-        fronts[part] = true
+        tier = front and 5 or 6
       end
       entry.tier = tier
       list[#list + 1] = entry

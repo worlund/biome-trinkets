@@ -10,7 +10,9 @@ local WHITE = "Interface\\Buttons\\WHITE8x8"
 
 local card
 local rows = {}
-ns.preview = 2981 -- the raid the card shows while it is being moved outside a raid (the window's raid)
+ns.preview = 2981       -- the window's raid: the one the card shows outside raids, when moved or previewed
+ns.previewing = false   -- the window's Preview: the card for that raid, as it looks there
+ns.previewFight = nil   -- an encounter ID: the preview shows that boss's fight, in combat
 
 -- An item's icon that shows its tooltip, and a green line under it while you wear it.
 function ns.ItemButton(parent, size)
@@ -82,14 +84,15 @@ local function Row(index)
   return row
 end
 
--- Shown, faded or hidden: in a raid only (or while being moved), and in combat as set.
+-- Shown, faded or hidden: in a raid only (or while moved or previewed), and in combat as set.
 local function Apply()
   if not card then return end
   local db = ns.DB()
   local raid = ns.Raid()
   local moving = not db.hud.locked
-  local fighting = InCombatLockdown and InCombatLockdown()
-  local show = moving or (raid ~= nil and db.hud.mode ~= "off" and not (fighting and db.hud.mode == "hide"))
+  local preview = raid == nil and ns.previewing
+  local fighting = (InCombatLockdown and InCombatLockdown()) or (preview and ns.previewFight ~= nil)
+  local show = moving or ((raid ~= nil or preview) and db.hud.mode ~= "off" and not (fighting and db.hud.mode == "hide"))
   card:SetShown(show)
   card:SetAlpha((fighting and db.hud.mode == "fade" and not moving) and FADED or 1)
   card:EnableMouse(moving)
@@ -103,10 +106,13 @@ local function Update()
   local db = ns.DB()
   local raid, engaged = ns.Raid()
   local mapID = raid or ns.preview
-  local list = ns.Upcoming(mapID)
+  local previewing = not raid and ns.previewing -- in a raid the card is the raid's
+  local fight = previewing and ns.previewFight or nil
+  local list = ns.Upcoming(mapID, fight)
   local count = math.min(#list, ns.HUD_BOSSES)
   if list[1] and list[1].tier == 0 then count = 1 end -- in a fight only that boss matters
-  card.title:SetText(ns.RAIDS[mapID].name .. (engaged and "  \194\183  fighting" or "")
+  card.title:SetText(ns.RAIDS[mapID].name .. ((engaged or fight) and "  \194\183  fighting" or "")
+    .. (previewing and "  \194\183  preview" or "")
     .. (db.hud.locked and "" or "  \194\183  drag me, then Lock in /biome"))
   for index = 1, math.max(count, #rows) do
     local entry = index <= count and list[index]
