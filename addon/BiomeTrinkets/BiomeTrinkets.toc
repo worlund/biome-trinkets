@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Biome Trinkets
 ## Notes: In raids, a small card names the bosses likely next, what each is, and which of your trinkets to wear for it. Marks the items whose biome or creature bonus is active in Forever Trinket Menu and in tooltips. /biome opens the window.
-## Version: 2.1.0
+## Version: 2.2.0
 ## Category: Inventory
 ## X-Flavor: Forever
 ## X-License: MIT
