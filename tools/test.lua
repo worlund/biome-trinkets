@@ -83,6 +83,10 @@ local function Widget(protected)
   function w:GetFrameLevel() return self.level end
   function w:SetFrameLevel(level) self.level = level end
   function w:RegisterEvent(e) self.events[e] = true end
+  function w:HookScript(name, fn)
+    local before = self.scripts[name]
+    self.scripts[name] = before and function(...) before(...) fn(...) end or fn
+  end
   function w:UnregisterEvent(e) self.events[e] = nil end
   -- Setters do nothing; any other unknown field is nil, as on a real frame.
   return setmetatable(w, { __index = function(_, key)
@@ -176,6 +180,16 @@ local linked
 function IsShiftKeyDown() return game.shift == true end
 function ChatEdit_InsertLink(link) linked = link return true end
 UIParent, GameTooltip = Widget(), Widget()
+GameTooltip.lines = {}
+function GameTooltip:SetOwner(owner) self.owner, self.lines = owner, {} end
+function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = text end
+-- The minimap: 140 across, its centre at 500, 400 in its own coordinates, at a scale of 0.8.
+Minimap = Widget()
+Minimap:SetSize(140, 140)
+function Minimap:GetCenter() return 500, 400 end
+function Minimap:GetEffectiveScale() return 0.8 end
+game.cursor = { 0, 0 } -- in screen pixels
+function GetCursorPosition() return game.cursor[1], game.cursor[2] end
 C_TooltipInfo = {
   GetItemByID = function(id)
     local lines = game.tooltips[id]
@@ -213,6 +227,26 @@ if WITH_MENU then
     fill(self.pinned, self.pinnedItems)
   end
   ForeverTrinketMenuEventFrame = menu
+end
+-- LibDataBroker and LibDBIcon, as another addon may bring them: in the run with the trinket menu only.
+local icons
+if WITH_MENU then
+  local broker = { objects = {} }
+  function broker:NewDataObject(name, object) self.objects[name] = object return object end
+  function broker:GetDataObjectByName(name) return self.objects[name] end
+  icons = { registered = {}, hidden = {} }
+  function icons:Register(name, object, settings)
+    self.registered[name] = { object = object, db = settings }
+    self.hidden[name] = settings.hide
+  end
+  function icons:IsRegistered(name) return self.registered[name] ~= nil end
+  function icons:Hide(name) self.hidden[name] = true end
+  function icons:Show(name) self.hidden[name] = false end
+  local libs = { ["LibDataBroker-1.1"] = broker, ["LibDBIcon-1.0"] = icons }
+  LibStub = setmetatable({}, { __call = function(_, major, silent)
+    if not libs[major] and not silent then error("no library " .. major) end
+    return libs[major]
+  end })
 end
 
 local ns = {}
@@ -301,13 +335,15 @@ end
 Fire("ADDON_LOADED", "SomethingElse")
 Check("other addon's load is ignored", BiomeTrinketsDB, nil)
 BiomeTrinketsDB = { style = "border", places = {}, probe = { targets = {} }, setups = {}, hud = { mode = "off", locked = "x" },
-  presets = { [3348] = { RUNE } }, seen = "bad" }
+  presets = { [3348] = { RUNE } }, seen = "bad", minimap = { hide = "x" } }
 Fire("ADDON_LOADED", "BiomeTrinkets")
 Check("an earlier version's settings are dropped", BiomeTrinketsDB.style, nil)
 Check("and its recorder's notes", BiomeTrinketsDB.probe, nil)
 Check("the card's old off setting is kept as off", BiomeTrinketsDB.hud.off, true)
 Check("with the combat setting back at its default", BiomeTrinketsDB.hud.mode, "fade")
 Check("a damaged card setting falls back", BiomeTrinketsDB.hud.locked, true)
+Check("a damaged minimap setting falls back", BiomeTrinketsDB.minimap.hide, false)
+Check("its place too", BiomeTrinketsDB.minimap.minimapPos, 215)
 BiomeTrinketsDB.hud.off = false
 Check("chosen trinkets are kept, now this character's", ns.Mine("presets")[3348][1], RUNE)
 Check("no longer the whole account's", BiomeTrinketsDB.presets[3348], nil)
@@ -316,9 +352,22 @@ BiomeTrinketsDB.presets["Other-Realm"] = { [3349] = { CANNON } }
 Check("another character's plans are not yours", ns.Mine("presets")[3349], nil)
 Check("damaged notes start empty", rawtype(BiomeTrinketsDB.seen), "table")
 BiomeTrinketsDB.presets = {}
+Check("no minimap button before login", rawget(_G, "LibDBIcon10_BiomeTrinkets"), nil)
 Fire("PLAYER_LOGIN")
 Fire("PLAYER_ENTERING_WORLD")
 Check("the raid lock is asked for, fresh", raidInfoAsked > 0, true)
+local mini = rawget(_G, "LibDBIcon10_BiomeTrinkets")
+if WITH_MENU then
+  Check("with LibDBIcon there, the minimap button is its", icons:IsRegistered("BiomeTrinkets"), true)
+  Check("and not one of ours as well", mini, nil)
+  Check("it keeps its place in our settings", icons.registered.BiomeTrinkets.db, BiomeTrinketsDB.minimap)
+  Check("a launcher with our icon", icons.registered.BiomeTrinkets.object.icon, 134413)
+else
+  Check("without LibDBIcon, a minimap button of our own", mini ~= nil and mini.shown, true)
+  Check("on the minimap", mini.parent, Minimap)
+  Check("at its place: 215 degrees, just outside the edge", ("%.1f %.1f"):format(mini.point[3], mini.point[4]),
+    "-61.4 -43.0")
+end
 
 -------------------------------------------------------------------------------
 -- Where you are.
@@ -1451,5 +1500,86 @@ Check("where: the pulls noted", noted, true)
 printed = {}
 SlashCmdList.BIOMETRINKETS("help")
 Check("anything else prints help", #printed, 1)
+
+-------------------------------------------------------------------------------
+-- The minimap button: ours without LibDBIcon, LibDBIcon's with it.
+-------------------------------------------------------------------------------
+local launcher = WITH_MENU and icons.registered.BiomeTrinkets.object
+local function MiniClick(button)
+  if launcher then launcher.OnClick(nil, button) else mini.scripts.OnClick(mini, button) end
+end
+local function MiniTip()
+  if launcher then
+    GameTooltip:SetOwner(nil)
+    launcher.OnTooltipShow(GameTooltip)
+  else
+    mini.scripts.OnEnter(mini)
+  end
+  return table.concat(GameTooltip.lines, "\n")
+end
+local function MiniShown()
+  if launcher then return not icons.hidden.BiomeTrinkets end
+  return mini.shown
+end
+Check("the window closed before", window.shown, false)
+MiniClick("LeftButton")
+Check("a click on the minimap button opens the window", window.shown, true)
+Check("its box there ticked", window.minimap.tick.shown, true)
+MiniClick("LeftButton")
+Check("a click again closes it", window.shown, false)
+printed = {}
+MiniClick("RightButton")
+Check("a right-click says what the addon sees", printed[1] ~= nil and printed[1]:find("you are in", 1, true) ~= nil, true)
+Check("and leaves the window", window.shown, false)
+local tip = MiniTip()
+Check("its tooltip: where you are", tip:find("Southern Peaks", 1, true) ~= nil, true)
+Check("the biomes", tip:find("Biomes: Forest and Grassland, Mountainous, Snowy", 1, true) ~= nil, true)
+Check("in a raid, the bosses next", tip:find("Hyjal Summit, next: ", 1, true) ~= nil, true)
+Check("what a click does", tip:find("Click: the window.", 1, true) ~= nil, true)
+Go("Mount Hyjal")
+Check("outside a raid, no bosses", MiniTip():find("next:", 1, true), nil)
+
+ns.Open()
+Click("Minimap button")
+Check("the window's box hides it", MiniShown(), false)
+Check("saved", BiomeTrinketsDB.minimap.hide, true)
+Check("the box unticked", window.minimap.tick.shown, false)
+if not launcher then
+  mini:Show()
+  Check("shown by something else while hidden: hidden again", mini.shown, false)
+end
+ns.Open()
+printed = {}
+SlashCmdList.BIOMETRINKETS("minimap")
+Check("/biome minimap shows it again", MiniShown(), true)
+Check("and says so", printed[1], ns.TITLE .. "minimap button shown")
+Check("the help names it", (function()
+  printed = {}
+  SlashCmdList.BIOMETRINKETS("help")
+  return printed[1]:find("/biome minimap", 1, true) ~= nil
+end)(), true)
+-- A minimap addon that tucks the button away keeps it there: a refresh changes nothing that did not change.
+if launcher then icons.hidden.BiomeTrinkets = true else mini.shown = false end
+ns.Refresh()
+Check("a refresh does not pull it back from a minimap addon", MiniShown(), false)
+if launcher then icons.hidden.BiomeTrinkets = false else mini.shown = true end
+
+if not launcher then
+  local saved = BiomeTrinketsDB.minimap
+  mini.scripts.OnDragStart(mini)
+  Check("dragged: it follows the cursor", mini.scripts.OnUpdate ~= nil, true)
+  game.cursor = { 500 * 0.8, 400 * 0.8 + 50 } -- straight above the centre
+  mini.scripts.OnUpdate(mini)
+  Check("above the minimap: 90 degrees", ("%.1f"):format(saved.minimapPos), "90.0")
+  Check("and placed there", ("%.1f %.1f"):format(mini.point[3], mini.point[4]), "0.0 75.0")
+  game.cursor = { 500 * 0.8 - 40, 400 * 0.8 - 40 } -- down and left, in screen pixels: the scale counts
+  mini.scripts.OnUpdate(mini)
+  Check("below and left: 225 degrees", ("%.1f"):format(saved.minimapPos), "225.0")
+  game.cursor = { SECRET_ID, 1 }
+  mini.scripts.OnUpdate(mini)
+  Check("a hidden cursor position moves nothing", ("%.1f"):format(saved.minimapPos), "225.0")
+  mini.scripts.OnDragStop(mini)
+  Check("dropped: it stops following", mini.scripts.OnUpdate, nil)
+end
 
 return checks

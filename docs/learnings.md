@@ -24,9 +24,13 @@ Client 1.60.1, interface 16001. Tables of build 71427. Rewritten 2026-12-16 for 
 9. **Plan** (`ns.Plan`), per character and boss: the gear and consumables you chose, or chosen for you: the two
    trinkets your role cares for most (`PRIORITY`), not far below those you wear, and the consumables for your role you
    carry (one coating per weapon). Enchant scrolls are never in a plan.
+10. **Minimap button**, made at `PLAYER_LOGIN` (every addon's libraries loaded): LibDBIcon's when LibDataBroker and
+    LibDBIcon are there, else our own named `LibDBIcon10_BiomeTrinkets`. Place and hiding in `BiomeTrinketsDB.minimap`
+    (LibDBIcon's field names). Shown or hidden only when that setting changes, so a minimap addon's choice stands.
 
 Removed with the raid card: reading the target's kind, place kinds, per-dungeon boss kinds, the recorder, setups, own mappings,
-mark styles and the minimap button. Inside dungeons and raids the target says nothing (below), so all of it guessed.
+mark styles. Inside dungeons and raids the target says nothing (below), so all of it guessed. The minimap button came back
+2026-12-17.
 
 ## What the client allows
 
@@ -103,6 +107,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | The window: chips, thirteen rows, kinds, biomes, empty Wear slots, footer (2026-12-16). Five biomes were cut off and two headings printed over each other: fixed | |
 | The tooltip line "Bonus against Demons" on Royal Seal of Eldre'Thalas (2.1, 2026-12-17) | The window and card of 2026-12-17 (plans, roles, whole raid, trinket picker): only offline renders so far |
 | | Equipping from a click; the 30 s lock on a trinket's use after it is put on |
+| | The minimap button (2026-12-17): our own (its look, its drag) and LibDBIcon's |
 | | Using a consumable from the card (its secure button); an oil or stone landing on the weapon |
 | | Aura and enchant IDs of the consumables against what the client returns; the last state kept in combat |
 | | Whether tooltip lines are readable in a raid and in combat; `GetItemCooldown`'s third return |
