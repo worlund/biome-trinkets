@@ -3,7 +3,7 @@
 -- The game has no function that names the biome you are in, but its data
 -- tables hold the list of areas for each biome, and say which items need
 -- which list. Everything here was checked against the tables of build
--- 1.60.1.71309 on 2026-12-05 (tools/audit_db.py does that again).
+-- 1.60.1.71427 on 2026-12-16 (tools/audit_db.py does that again).
 --   * Areas.lua (generated) has the same area lists by ID, which the client
 --     names in its own language. The English names below are what is used
 --     when the client cannot name an ID.
@@ -221,27 +221,7 @@ ns.KIND_NAMES = {
   winged = "Winged", silithid = "Silithid", aquatic = "Aquatic", dinosaur = "Dinosaurs",
 }
 
--- UnitCreatureType's second return, the same in every language.
-ns.KIND_IDS = {
-  [1] = "beast", [2] = "dragonkin", [3] = "demon", [4] = "elemental", [5] = "giant", [6] = "undead",
-  [7] = "humanoid", [9] = "mechanical",
-}
-
--- Kinds the game has no creature type for: to the client a Troll is a
--- Humanoid, and nothing says which Humanoid. Items name them all the same
--- (Chained Essence of Eranikus: "2 times as much damage to Trolls"). Such a
--- kind is taken from the enemy's name where that can be read ("Witherbark
--- Troll"), and otherwise from the place. The value is the creature type an
--- enemy of the kind has, or "any" where that differs from one to the next.
-ns.KIND_WITHIN = {
-  troll = "humanoid", dwarf = "humanoid", murloc = "humanoid", orc = "humanoid", ogre = "humanoid",
-  gnome = "humanoid", elf = "humanoid", naga = "humanoid", furbolg = "humanoid", wolf = "beast",
-  plant = "any", satyr = "any", worgen = "any", golem = "any", titanforged = "any", swine = "any",
-  serpent = "any", winged = "any", silithid = "any", aquatic = "any", dinosaur = "any",
-}
-
--- The first return of UnitCreatureType on an English client, and the words
--- an item tooltip or an enemy's name uses.
+-- The words an item's tooltip uses for each kind ("2 times as much damage to Trolls").
 ns.KIND_WORDS = {
   beast = { "beast", "beasts" },
   dragonkin = { "dragonkin", "dragon", "dragons" },
@@ -274,32 +254,10 @@ ns.KIND_WORDS = {
   dinosaur = { "dinosaur", "dinosaurs" },
 }
 
--- Parts of an enemy's name that tell its kind, for kinds whose own word is not in the name: a Ravasaur is a
--- Dinosaur. Matched anywhere in the name, so "saur" covers Ravasaur, Devilsaur and Titanosaur.
-ns.KIND_NAME_PARTS = {
-  dinosaur = { "saur", "raptor", "stegodon", "pterrordax", "diemetradon", "direhorn", "threshadon" },
-}
-
 -- Items known to be stronger against a kind: item ID -> kinds. Any other item
 -- is read from its own tooltip ("... damage to Undead enemies").
 ns.KIND_ITEMS = {
   [13382] = { "undead" }, -- Cannonball Runner
-}
-
--- What most of a dungeon or raid is made of. Only used while you have no
--- enemy targeted, or the client hides what your target is. These are not from
--- the game's data: they are the places nobody would argue about.
-ns.PLACE_KINDS = {
-  ["Scholomance"] = { "undead" },
-  ["Stratholme"] = { "undead" },
-  ["Naxxramas"] = { "undead" },
-  ["Razorfen Downs"] = { "undead" },
-  ["Blackwing Lair"] = { "dragonkin" },
-  ["Onyxia's Lair"] = { "dragonkin" },
-  ["Zul'Gurub"] = { "troll" },
-  ["Zul'Farrak"] = { "troll" },
-  ["Blackrock Depths"] = { "dwarf" },
-  ["The Shaper's Terrace"] = { "dinosaur" }, -- its trash are ravasaurs, its bosses a Titanosaur and a Direhorn (2026-12-06)
 }
 
 -------------------------------------------------------------------------------
@@ -353,132 +311,85 @@ ns.SETS = {
 }
 
 -------------------------------------------------------------------------------
--- Bosses. Inside a dungeon or raid the game hides what kind of creature an
--- enemy is, so each boss has its kinds here: boss name (as the game's
--- encounter table writes it) -> kinds. The list of bosses per dungeon is
--- generated (Areas.lua, ns.INSTANCES); this is the part no table holds.
---
--- NOT from the game's data: written from general knowledge of these bosses and
--- unverified on WoW Forever. A boss left out is one not known well enough to
--- guess. Wrong or missing ones are corrected in game (settings, Bosses) and
--- then here.
+-- Raids: map number (GetInstanceInfo's 8th return) -> name, its own area, bosses.
+-- Sources (docs/raids.md has each boss's):
+--   id, name: DungeonEncounter, the number ENCOUNTER_START gives. npcs: the boss's creatures, from the
+--     achievement tables (Criteria). kinds: those creatures' types, from Wowhead's WoW Forever data
+--     (tools/boss_kinds.py checks them, and reads the game's own creature cache after a raid).
+--   area: the subzone the fight is in, whose biomes count with the raid's own; nil where not known (the
+--     addon then learns it at the pull). after: bosses that must be dead first. The list is in the order
+--     the bosses are met.
 -------------------------------------------------------------------------------
 local BEAST, DEMON, DRAGON, ELEMENTAL, GIANT = "beast", "demon", "dragonkin", "elemental", "giant"
-local HUMANOID, MECHANICAL, UNDEAD = "humanoid", "mechanical", "undead"
+local HUMANOID, UNDEAD = "humanoid", "undead"
 
-ns.BOSS_KINDS = {
-  -- Ragefire Chasm
-  ["Oggleflint"] = { HUMANOID }, ["Taragaman the Hungerer"] = { DEMON },
-  ["Jergosh the Invoker"] = { HUMANOID, "orc" }, ["Bazzalan"] = { DEMON },
-  -- Wailing Caverns
-  ["Lady Anacondra"] = { HUMANOID }, ["Lord Cobrahn"] = { HUMANOID }, ["Lord Pythas"] = { HUMANOID },
-  ["Lord Serpentis"] = { HUMANOID }, ["Kresh"] = { BEAST }, ["Skum"] = { BEAST },
-  ["Verdan the Everliving"] = { ELEMENTAL, "plant" },
-  -- Deadmines
-  ["Rhahk'Zor"] = { HUMANOID, "ogre" }, ["Sneed"] = { MECHANICAL, HUMANOID }, ["Miner Johnson"] = { HUMANOID },
-  ["Gilnid"] = { HUMANOID }, ["Captain Greenskin"] = { HUMANOID }, ["Mr. Smite"] = { HUMANOID },
-  ["Cookie"] = { HUMANOID, "murloc" }, ["Edwin VanCleef"] = { HUMANOID },
-  -- Shadowfang Keep
-  ["Rethilgore"] = { HUMANOID, "worgen" }, ["Razorclaw the Butcher"] = { HUMANOID, "worgen" },
-  ["Baron Silverlaine"] = { UNDEAD }, ["Commander Springvale"] = { UNDEAD },
-  ["Odo the Blindwatcher"] = { HUMANOID, "worgen" }, ["Fenrus the Devourer"] = { BEAST, "wolf" },
-  ["Wolf Master Nandos"] = { HUMANOID, "worgen" }, ["Archmage Arugal"] = { HUMANOID },
-  -- Stormwind Stockade
-  ["Targorr the Dread"] = { HUMANOID, "orc" }, ["Kam Deepfury"] = { HUMANOID, "dwarf" },
-  ["Hamhock"] = { HUMANOID, "ogre" }, ["Dextren Ward"] = { HUMANOID }, ["Bazil Thredd"] = { HUMANOID },
-  -- Blackfathom Deeps
-  ["Ghamoo-ra"] = { BEAST }, ["Lady Sarevess"] = { HUMANOID, "naga" }, ["Gelihast"] = { HUMANOID, "murloc" },
-  ["Geilhast"] = { HUMANOID, "murloc" }, ["Lorgus Jett"] = { HUMANOID }, ["Old Serra'kis"] = { BEAST },
-  ["Twilight Lord Kelris"] = { HUMANOID }, ["Aku'mai"] = { BEAST }, ["Baron Aquanis"] = { ELEMENTAL },
-  -- Razorfen Kraul
-  ["Roogug"] = { HUMANOID, "swine" }, ["Aggem Thorncurse"] = { HUMANOID, "swine" },
-  ["Death Speaker Jargba"] = { HUMANOID, "swine" }, ["Overlord Ramtusk"] = { HUMANOID, "swine" },
-  ["Agathelos the Raging"] = { BEAST, "swine" }, ["Charlga Razorflank"] = { HUMANOID, "swine" },
-  -- Gnomeregan
-  ["Grubbis"] = { HUMANOID }, ["Viscous Fallout"] = { ELEMENTAL }, ["Electrocutioner 6000"] = { MECHANICAL },
-  ["Crowd Pummeler 9-60"] = { MECHANICAL }, ["Mekgineer Thermaplugg"] = { HUMANOID, "gnome" },
-  ["Mechanical Menagerie"] = { MECHANICAL },
-  -- Razorfen Downs
-  ["Tuten'kash"] = { UNDEAD }, ["Plaguemaw the Rotting"] = { UNDEAD }, ["Mordresh Fire Eye"] = { UNDEAD },
-  ["Glutton"] = { UNDEAD }, ["Amnennar the Coldbringer"] = { UNDEAD },
-  -- Scarlet Monastery
-  ["Interrogator Vishas"] = { HUMANOID }, ["Bloodmage Thalnos"] = { UNDEAD }, ["Houndmaster Loksey"] = { HUMANOID },
-  ["Arcanist Doan"] = { HUMANOID }, ["Herod"] = { HUMANOID }, ["High Inquisitor Fairbanks"] = { UNDEAD },
-  ["High Inquisitor Whitemane"] = { HUMANOID },
-  -- Uldaman
-  ["Revelosh"] = { HUMANOID }, ["The Lost Dwarves"] = { HUMANOID, "dwarf" }, ["Ancient Stone Keeper"] = { ELEMENTAL },
-  ["Galgann Firehammer"] = { HUMANOID, "dwarf" }, ["Grimlok"] = { HUMANOID }, ["Archaedas"] = { GIANT },
-  -- Zul'Farrak
-  ["Hydromancer Velratha"] = { HUMANOID, "troll" }, ["Gahz'rilla"] = { BEAST }, ["Antu'sul"] = { HUMANOID, "troll" },
-  ["Theka the Martyr"] = { HUMANOID, "troll" }, ["Witch Doctor Zum'rah"] = { HUMANOID, "troll" },
-  ["Shadowpriest Sezz'ziz"] = { HUMANOID, "troll" }, ["Chief Ukorz Sandscalp"] = { HUMANOID, "troll" },
-  -- Maraudon
-  ["Noxxion"] = { ELEMENTAL }, ["Razorlash"] = { ELEMENTAL, "plant" }, ["Tinkerer Gizlock"] = { HUMANOID },
-  ["Lord Vyletongue"] = { DEMON, "satyr" }, ["Celebras the Cursed"] = { HUMANOID }, ["Landslide"] = { ELEMENTAL },
-  ["Rotgrip"] = { BEAST }, ["Princess Theradras"] = { ELEMENTAL },
-  -- Sunken Temple
-  ["Jammal'an the Prophet"] = { HUMANOID, "troll" }, ["Jammal'an and Ogom"] = { HUMANOID, "troll" },
-  ["Atal'ai Defenders"] = { HUMANOID, "troll" },
-  ["Dreamscythe"] = { DRAGON }, ["Weaver"] = { DRAGON }, ["Dreamscythe and Weaver"] = { DRAGON },
-  ["Hazzas"] = { DRAGON }, ["Morphaz"] = { DRAGON }, ["Morphaz and Hazzas"] = { DRAGON },
-  ["Shade of Eranikus"] = { DRAGON },
-  -- Blackrock Depths
-  ["High Interrogator Gerstahn"] = { HUMANOID, "dwarf" }, ["Lord Roccor"] = { ELEMENTAL },
-  ["Houndmaster Grebmar"] = { HUMANOID, "dwarf" }, ["Pyromancer Loregrain"] = { HUMANOID, "dwarf" },
-  ["Lord Incendius"] = { ELEMENTAL }, ["Warder Stilgiss"] = { HUMANOID, "dwarf" },
-  ["Fineous Darkvire"] = { HUMANOID, "dwarf" }, ["General Angerforge"] = { HUMANOID, "dwarf" },
-  ["Golem Lord Argelmach"] = { HUMANOID, "dwarf" }, ["Hurley Blackbreath"] = { HUMANOID, "dwarf" },
-  ["Ribbly Screwspigot"] = { HUMANOID }, ["Plugger Spazzring"] = { HUMANOID, "gnome" },
-  ["Ambassador Flamelash"] = { ELEMENTAL }, ["Magmus"] = { GIANT },
-  ["Princess Moira Bronzebeard"] = { HUMANOID, "dwarf" }, ["Emperor Dagran Thaurissan"] = { HUMANOID, "dwarf" },
-  -- Blackrock Spire
-  ["Highlord Omokk"] = { HUMANOID, "ogre" }, ["Shadow Hunter Vosh'gajin"] = { HUMANOID, "troll" },
-  ["War Master Voone"] = { HUMANOID, "troll" }, ["Mother Smolderweb"] = { BEAST },
-  ["Urok Doomhowl"] = { HUMANOID, "ogre" }, ["Quartermaster Zigris"] = { HUMANOID, "orc" },
-  ["Halycon"] = { BEAST, "wolf" }, ["Gizrul the Slavener"] = { BEAST, "wolf" },
-  ["Overlord Wyrmthalak"] = { DRAGON }, ["Pyroguard Emberseer"] = { ELEMENTAL },
-  ["Warchief Rend Blackhand"] = { HUMANOID, "orc" }, ["The Beast"] = { BEAST }, ["General Drakkisath"] = { DRAGON },
-  -- Scholomance
-  ["Jandice Barov"] = { UNDEAD }, ["Rattlegore"] = { UNDEAD }, ["Marduk Blackpool"] = { UNDEAD },
-  ["Vectus"] = { UNDEAD }, ["Ras Frostwhisperer"] = { UNDEAD }, ["Instructor Malicia"] = { HUMANOID },
-  ["Doctor Theolen Krastinov"] = { HUMANOID }, ["Lorekeeper Polkelt"] = { UNDEAD }, ["The Ravenian"] = { UNDEAD },
-  ["Lord Alexei Barov"] = { UNDEAD }, ["Lady Illucia Barov"] = { UNDEAD }, ["Darkmaster Gandling"] = { HUMANOID },
-  -- Stratholme
-  ["Hearthsinger Forresten"] = { UNDEAD }, ["Timmy the Cruel"] = { UNDEAD }, ["Malor the Zealous"] = { HUMANOID },
-  ["Cannon Master Willey"] = { HUMANOID }, ["Archivist Galford"] = { HUMANOID }, ["Balnazzar"] = { DEMON },
-  ["The Unforgiven"] = { UNDEAD }, ["Baroness Anastari"] = { UNDEAD }, ["Nerub'enkan"] = { UNDEAD },
-  ["Maleki the Pallid"] = { HUMANOID }, ["Magistrate Barthilas"] = { UNDEAD }, ["Ramstein the Gorger"] = { UNDEAD },
-  ["Baron Rivendare"] = { UNDEAD },
-  -- Dire Maul
-  ["Zevrim Thornhoof"] = { DEMON, "satyr" }, ["Hydrospawn"] = { ELEMENTAL }, ["Lethtendris"] = { HUMANOID, "elf" },
-  ["Pusillin"] = { DEMON }, ["Alzzin the Wildshaper"] = { DEMON, "satyr" },
-  ["Tendris Warpwood"] = { ELEMENTAL, "plant" }, ["Immol'thar"] = { DEMON },
-  ["Prince Tortheldrin"] = { HUMANOID, "elf" }, ["Guard Mol'dar"] = { HUMANOID, "ogre" },
-  ["Stomper Kreeg"] = { HUMANOID, "ogre" }, ["Guard Fengus"] = { HUMANOID, "ogre" },
-  ["Guard Slip'kik"] = { HUMANOID, "ogre" }, ["Captain Kromcrush"] = { HUMANOID, "ogre" },
-  ["Cho'Rush the Observer"] = { HUMANOID, "ogre" }, ["King Gordok"] = { HUMANOID, "ogre" },
-  -- Raids
-  ["Onyxia"] = { DRAGON },
-  ["Magmadar"] = { BEAST }, ["Garr"] = { ELEMENTAL }, ["Baron Geddon"] = { ELEMENTAL },
-  ["Golemagg the Incinerator"] = { GIANT }, ["Ragnaros"] = { ELEMENTAL },
-  ["Razorgore the Untamed"] = { DRAGON }, ["Vaelastrasz the Corrupt"] = { DRAGON },
-  ["Broodlord Lashlayer"] = { DRAGON }, ["Firemaw"] = { DRAGON }, ["Ebonroc"] = { DRAGON },
-  ["Flamegor"] = { DRAGON }, ["Chromaggus"] = { DRAGON }, ["Nefarian"] = { DRAGON },
-  ["High Priestess Jeklik"] = { HUMANOID, "troll" }, ["High Priest Venoxis"] = { HUMANOID, "troll" },
-  ["High Priestess Mar'li"] = { HUMANOID, "troll" }, ["Bloodlord Mandokir"] = { HUMANOID, "troll" },
-  ["High Priest Thekal"] = { HUMANOID, "troll" }, ["Gahz'ranka"] = { BEAST },
-  ["High Priestess Arlokk"] = { HUMANOID, "troll" }, ["Jin'do the Hexxer"] = { HUMANOID, "troll" },
-  ["Kurinnaxx"] = { BEAST, "silithid" }, ["Moam"] = { ELEMENTAL }, ["Buru the Gorger"] = { BEAST, "silithid" },
-  ["Ayamiss the Hunter"] = { BEAST, "silithid" },
-  ["Silithid Royalty"] = { BEAST, "silithid" }, ["Fankriss the Unyielding"] = { BEAST, "silithid" },
-  ["Viscidus"] = { ELEMENTAL }, ["Princess Huhuran"] = { BEAST, "silithid" }, ["Ouro"] = { BEAST, "silithid" },
-  ["Anub'Rekhan"] = { UNDEAD }, ["Maexxna"] = { BEAST }, ["The Four Horsemen"] = { UNDEAD },
-  ["Patchwerk"] = { UNDEAD }, ["Grobbulus"] = { UNDEAD }, ["Gluth"] = { UNDEAD }, ["Thaddius"] = { UNDEAD },
-  ["Sapphiron"] = { UNDEAD }, ["Kel'Thuzad"] = { UNDEAD },
-  ["Azuregos"] = { DRAGON }, ["Lord Kazzak"] = { DEMON },
-  -- The Shaper's Terrace
-  ["Titanosaur"] = { BEAST, "dinosaur" }, ["Direhorn Matriarch"] = { BEAST, "dinosaur" },
-  ["Emeriss"] = { DRAGON }, ["Lethon"] = { DRAGON }, ["Taerar"] = { DRAGON }, ["Ysondre"] = { DRAGON },
+-- Area IDs (AreaTable).
+local ONYXIAS_LAIR = 2159
+local HYJAL_SUMMIT, SOUTHERN_PEAKS, VERDANT_LABYRINTH, THE_UNDERGROVE = 16597, 16587, 16590, 16805
+local BARROW_DEEPS = 16871
+
+local HYJAL_WINGS = { 3338, 3345, 3346, 3344, 3339, 3340, 3341, 3342, 3343 }
+local BARROW_OPEN = { 3491, 3486, 3489, 3483, 3484 }
+
+ns.RAIDS = {
+  [249] = { name = "Onyxia's Lair", area = ONYXIAS_LAIR, bosses = {
+    { id = 1084, name = "Onyxia", npcs = { 10184 }, kinds = { DRAGON }, area = ONYXIAS_LAIR },
+  } },
+  -- Bandalar first. Then three wings, in any order: north (The Undergrove), east (Verdant Labyrinth),
+  -- south (Southern Peaks). Then the last three, one after the other, in the Rootspire (no area of its own).
+  [2981] = { name = "Hyjal Summit", area = HYJAL_SUMMIT, bosses = {
+    { id = 3337, name = "Bandalar, Summit Guardian", npcs = { 249790 }, kinds = { HUMANOID }, area = HYJAL_SUMMIT },
+    { id = 3338, name = "Old Gloomlurker", npcs = { 250070 }, kinds = { ELEMENTAL }, area = THE_UNDERGROVE,
+      after = { 3337 } },
+    { id = 3345, name = "Gharalis the Abyssal", npcs = { 250075 }, kinds = { UNDEAD }, area = THE_UNDERGROVE,
+      after = { 3338 } },
+    { id = 3346, name = "Kathris the Haunted", npcs = { 250077 }, kinds = { UNDEAD }, area = THE_UNDERGROVE,
+      after = { 3345 } },
+    { id = 3344, name = "Ancient of Decay", npcs = { 250076 }, kinds = { ELEMENTAL }, area = VERDANT_LABYRINTH,
+      after = { 3337 } },
+    { id = 3339, name = "Time-Lost Battalion", npcs = { 250080, 250081 }, kinds = { GIANT, HUMANOID },
+      area = VERDANT_LABYRINTH, after = { 3344 } },
+    { id = 3340, name = "Sylvestris and Stormwraith", npcs = { 257638, 250071 }, kinds = { HUMANOID, BEAST },
+      area = VERDANT_LABYRINTH, after = { 3339 } },
+    { id = 3341, name = "Priestess of the Eclipse", shown = "Anara Chillwind", npcs = { 249787 }, kinds = { HUMANOID },
+      area = SOUTHERN_PEAKS, after = { 3337 } },
+    { id = 3342, name = "The Restoration of Ala'ro", shown = "Elder Minderel", npcs = { 253861 }, kinds = { HUMANOID },
+      area = SOUTHERN_PEAKS, after = { 3341 } },
+    { id = 3343, name = "Tracker Stillwind", npcs = { 250074 }, kinds = { HUMANOID }, area = SOUTHERN_PEAKS,
+      after = { 3342 } },
+    { id = 3347, name = "Council of Thorns", npcs = { 250082, 250083, 250084, 250085 }, kinds = { HUMANOID },
+      area = HYJAL_SUMMIT, after = HYJAL_WINGS },
+    { id = 3348, name = "Nythus the Dreambound", npcs = { 250078 }, kinds = { DRAGON }, area = HYJAL_SUMMIT,
+      after = { 3347 } },
+    { id = 3349, name = "The Wild King", npcs = { 250079 }, kinds = { HUMANOID }, area = HYJAL_SUMMIT,
+      after = { 3348 } },
+  } },
+  -- Three entrances (Mount Hyjal, Winterspring, Blackmaw Hold), each reaching the first five, in any order.
+  -- The rest are behind a door that the Brooch of the Wardens opens, forged from fragments the five drop.
+  [3052] = { name = "The Barrow Deeps", area = BARROW_DEEPS, bosses = {
+    { id = 3491, name = "Chillhowl", npcs = { 259867 }, kinds = { BEAST } },
+    { id = 3486, name = "Elder Tangleclaw", npcs = { 259904 }, kinds = { HUMANOID } },
+    { id = 3489, name = "Khalith the Dreadspinner", npcs = { 259902 }, kinds = { BEAST } },
+    { id = 3483, name = "Well of Sorrow", npcs = { 259866 }, kinds = { ELEMENTAL } },
+    { id = 3484, name = "Amethrax", npcs = { 259907 }, kinds = { GIANT } },
+    { id = 3487, name = "Del'lynar Songwood", npcs = { 259911 }, kinds = { HUMANOID }, after = BARROW_OPEN },
+    { id = 3485, name = "Torment of the Sayaad", shown = "Ravus and Darlissa", npcs = { 259905, 259906 },
+      kinds = { DEMON }, after = BARROW_OPEN },
+    { id = 3490, name = "Sonya Darkhallow", npcs = { 259912 }, kinds = { HUMANOID }, after = BARROW_OPEN },
+    { id = 3488, name = "Umbrinoth", npcs = { 259913 }, kinds = { DEMON }, after = BARROW_OPEN },
+  } },
+}
+
+-- A boss's kinds as one word each, for the raid card.
+ns.KIND_ONE = {
+  beast = "Beast", dragonkin = "Dragonkin", demon = "Demon", elemental = "Elemental", giant = "Giant",
+  undead = "Undead", humanoid = "Humanoid", mechanical = "Mechanical",
+}
+
+-- Biome names as one word each, for the raid card.
+ns.BIOME_SHORT = {
+  forest = "Forest", marsh = "Marsh", wasteland = "Wasteland", desert = "Desert", snowy = "Snowy",
+  mountain = "Mountain", haunted = "Haunted", cavern = "Cavern", city = "City", volcanic = "Volcanic",
 }
 
 return ns

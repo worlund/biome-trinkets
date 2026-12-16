@@ -1,4 +1,5 @@
-"""Writes addon/BiomeTrinkets/Areas.lua: the game's own area lists by area ID, and its creature-kind items.
+"""Writes addon/BiomeTrinkets/Areas.lua: the game's own area lists by area ID, the areas they lie in, and its
+creature-kind items.
 
     python tools\\gen_areas.py <folder with the tables>
 
@@ -70,36 +71,17 @@ def main() -> int:
             out.append(f"  [{item_id}] = {{ {quoted} }},")
     out += ["}", ""]
 
-    # Every boss of every dungeon and raid, from the encounter table. The map number is what GetInstanceInfo
-    # returns; the numbers after a boss's name are its encounter IDs (ENCOUNTER_START). A boss the table has
-    # more than once (another game mode's version of the dungeon) is one entry with every ID.
-    maps = {int(r["ID"]): r for r in game.rows("Map")}
-    by_map = {}
-    for r in game.rows("DungeonEncounter"):
-        by_map.setdefault(int(r["MapID"]), []).append(r)
-    out += ["-- The bosses of each dungeon and raid, in the game's order: map number -> name, raid or not, { boss name, encounter IDs }.",
-            "ns.INSTANCES = {"]
-    boss_count = 0
-    for map_id in sorted(by_map):
-        row = maps.get(map_id)
-        if not row or row["InstanceType"] not in ("1", "2") or "Test" in row["MapName_lang"] + row["Directory"]:
-            continue  # not a dungeon or raid, or a test map
-        bosses = {}
-        for r in sorted(by_map[map_id], key=lambda r: (int(r["OrderIndex"]), int(r["ID"]))):
-            if "Test" not in r["Name_lang"]:
-                bosses.setdefault(r["Name_lang"], []).append(int(r["ID"]))
-        if not bosses:
-            continue
-        raid = ", raid = true" if row["InstanceType"] == "2" else ""
-        out.append(f'  [{map_id}] = {{ name = {lua_string(row["MapName_lang"])}{raid}, bosses = {{')
-        for name, ids in bosses.items():
-            out.append(f'    {{ {lua_string(name)}, {", ".join(map(str, sorted(ids)))} }},')
-            boss_count += 1
-        out.append("  } },")
-    out += ["}", "", "return ns", ""]
+    # The area each biome area lies in. The game counts an area's biomes in every area inside it (a raid's own
+    # area in each of its wings), so a boss's biomes are its wing's and those of every area around it.
+    parents = {int(r["ID"]): int(r["ParentAreaID"]) for r in game.rows("AreaTable")}
+    inner = sorted({a for g in BIOME_GROUPS for a in game.groups[g] if parents.get(a)})
+    out += ["-- Biome areas that lie inside another area: area ID -> the area it is in.", "ns.AREA_PARENTS = {"]
+    out += [f"  [{a}] = {parents[a]}," for a in inner]
+    out += ["}", ""]
+    out += ["return ns", ""]
     (ADDON / "Areas.lua").write_text("\n".join(out), encoding="utf-8", newline="\n")
     print(f"Areas.lua written: {sum(len(set(game.groups[g])) for g in BIOME_GROUPS)} biome areas, "
-          f"{len(place_items) - len(missing)} place items, {kind_items} creature-kind items, {boss_count} bosses")
+          f"{len(place_items) - len(missing)} place items, {kind_items} creature-kind items, {len(inner)} inner areas")
     if missing:
         print("place items whose spells need no area group in the tables (names in Data.lua only):", missing)
     return 0

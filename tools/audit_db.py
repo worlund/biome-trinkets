@@ -49,12 +49,18 @@ C_TooltipInfo = { GetItemByID = function(itemID)
 end }
 local ns = {}
 for _, source in ipairs(game.sources) do assert(loadstring(source[2], "@" .. source[1]))("BiomeTrinkets", ns) end
-frames[1].scripts.OnEvent(frames[1], "ADDON_LOADED", "BiomeTrinkets")
-local function list(set) local out = {} ; for value in pairs(set) do out[#out + 1] = value end ; table.sort(out) ; return table.concat(out, ",") end
+for _, frame in ipairs(frames) do
+  if frame.scripts.OnEvent then frame.scripts.OnEvent(frame, "ADDON_LOADED", "BiomeTrinkets") end
+end
+local function list(set) local out = {} ; for value in pairs(set or {}) do out[#out + 1] = value end ; table.sort(out) ; return table.concat(out, ",") end
 return {
-  item = function(itemID) return list(ns.Effective("items", itemID, "biomes")), list(ns.Effective("items", itemID, "kinds")) end,
-  place = function(key) return list(ns.Effective("places", key, "biomes")) end,
+  item = function(itemID)
+    local bonus = ns.Bonus(itemID)
+    return list(bonus and bonus.biomes), list(bonus and bonus.kinds)
+  end,
+  place = function(name) return list(ns.PlaceBiomes(name)) end,
   biome_places = ns.BIOME_PLACES, place_items = ns.PLACE_ITEMS, sets = ns.SETS, kind_words = ns.KIND_WORDS,
+  raids = ns.RAIDS, kind_names = ns.KIND_NAMES,
 }
 """
 
@@ -87,7 +93,7 @@ def main() -> int:
     for group, biome in sorted(BIOME_GROUPS.items(), key=lambda kv: kv[1]):
         named = sorted({game.areas[a] for a in game.groups[group] if a in game.areas})
         unnamed = sorted(a for a in set(game.groups[group]) if a not in game.areas)
-        missing = [name for name in named if biome not in addon.place(key(name)).split(",")]
+        missing = [name for name in named if biome not in addon.place(name).split(",")]
         mine = [str(p) for p in addon.biome_places[biome].values()]
         extra = [p for p in mine if key(p) not in {key(n) for n in named}]
         print(f"  {biome:9s} {len(named):3d} named areas, {len(unnamed):2d} with no name in the tables"
@@ -180,6 +186,44 @@ def main() -> int:
     for word, ids in sorted(unknown.items(), key=lambda kv: -len(kv[1])):
         print(f"      {word:16s} {len(ids):3d} items, e.g. {game.label(sorted(ids)[0])[:60]}")
 
+
+    # --- raids -------------------------------------------------------------------------
+    print("\n== raids (RAIDS in Data.lua against DungeonEncounter, AreaTable and the achievement criteria)")
+    encounters = {int(r["ID"]): r for r in game.rows("DungeonEncounter")}
+    area_rows = {int(r["ID"]): r for r in game.rows("AreaTable")}
+    killed = set()
+    if (game.folder / "Criteria.csv").exists():
+        killed = {int(r["Asset"]) for r in game.rows("Criteria") if r["Type"] == "0"}  # "kill this creature"
+    for map_id, raid in sorted(addon.raids.items()):
+        map_id = int(map_id)
+        listed = set()
+        for boss in raid.bosses.values():
+            enc = encounters.get(int(boss.id))
+            listed.add(int(boss.id))
+            if not enc or int(enc["MapID"]) != map_id or enc["Name_lang"] != boss.name:
+                problems += 1
+                print(f"  PROBLEM {raid.name}: {boss.id} {boss.name}: the table has {enc and (enc['Name_lang'], enc['MapID'])}")
+            for kind in boss.kinds.values():
+                if kind not in addon.kind_names:
+                    problems += 1
+                    print(f"  PROBLEM {boss.name}: kind {kind} is no kind the addon knows")
+            area = boss.area or raid.area
+            row = area_rows.get(int(area))
+            if not row or int(row["ContinentID"]) != map_id and int(area) != int(raid.area):
+                problems += 1
+                print(f"  PROBLEM {boss.name}: area {area} is not in map {map_id}")
+            for npc in boss.npcs.values():
+                if killed and int(npc) not in killed and len(boss.npcs) == 1:
+                    print(f"  note    {boss.name}: creature {npc} is in no kill criterion (fine for a fight of several)")
+            for need in (boss.after or {}).values() if boss.after else []:
+                if int(need) not in {int(b.id) for b in raid.bosses.values()}:
+                    problems += 1
+                    print(f"  PROBLEM {boss.name}: waits for {need}, which is no boss of {raid.name}")
+        for enc_id, enc in sorted(encounters.items()):
+            if int(enc["MapID"]) == map_id and enc_id not in listed:
+                problems += 1
+                print(f"  MISSING in {raid.name}: {enc_id} {enc['Name_lang']}")
+        print(f"  {raid.name}: {len(listed)} bosses")
     print(f"\n{problems} problems" if problems else "\nno problems: the addon's biome areas and biome items agree with the game tables")
     return 1 if problems else 0
 

@@ -1,62 +1,39 @@
 # Learnings
 
-Client 1.60.1 (build 71309), interface 16001. Written 2026-12-05.
+Client 1.60.1, interface 16001. Tables of build 71427. Rewritten 2026-12-16 for the raid card.
 
 ## How it works
 
-1. **Place**: zone, subzone and instance names from the client, normalised (`Key`), looked up in the biome lists.
-2. **Target**: creature type if readable, else the target's tooltip, else the place's usual kind (`PLACE_KINDS`).
-3. **Item**: its biomes, places and kinds from `Data.lua`, else read from its own tooltip text.
-4. **Own mappings** (`BiomeTrinketsDB.places` / `.items`) are laid over the lists, saved as differences only.
-5. **Mark**: runs after each redraw of the trinket menu addon's lists, and on zone, target and gear changes.
+1. **Place**: instance, zone, subzone and minimap names from the client, normalised (`Key`), looked up in the biome
+   lists. Zone names count only a zone's biomes; subzone names also an inner area's (`innerBiomes`).
+2. **Item**: its biomes, places and kinds from `Data.lua` and `Areas.lua`, else read from its own tooltip text.
+   Set pieces count at `need` worn.
+3. **Raid** (`ns.RAIDS`, by `GetInstanceInfo`'s 8th return): dead from the raid lock and from `ENCOUNTER_END`; the
+   fight from `ENCOUNTER_START`; the next bosses ranked by `ns.Upcoming` (README, "Which boss is next").
+4. **A boss's biomes**: its subzone's and those of every area it lies in (`AREA_PARENTS`), else the subzone noted
+   at its last pull (`BiomeTrinketsDB.seen`), else the raid's own area's.
+5. **Mark**: an item is marked when its biome or place bonus is active here, or its kind fits the first upcoming
+   boss. Runs after each redraw of the trinket menu's lists and after every refresh.
+6. The core calls each function in `ns.listeners` after a refresh: the card (`Hud.lua`) and the window
+   (`Options.lua`) follow through that.
 
-Inside a dungeon the target's kind is hidden, so step 2 falls back in this order:
-
-1. The **boss in effect**: the one targeted where its name is readable, else the fight under way or last
-   wiped on, else the one picked in the settings. If it has no kind set, the place's usual kind.
-2. With no boss in effect: the place's usual kind, and the kinds of **every boss still alive** there. An
-   item's tooltip then names the bosses it is for. Kills are kept for the run (three hours, saved).
-
-## Setups and the card (`Setups.lua`)
-
-- A setup: `{ name, t1, t2, bosses, kinds, biomes }` in `BiomeTrinketsDB.setups.list`. `Fit` scores it for a
-  boss: 4 assigned to the boss, 3 kinds and biomes both fit, 2 kinds, 1 biomes. Empty setups are skipped.
-- What a setup is for (`Rules`): its `kinds` and `biomes`. With both empty and `manual` not set, those its
-  own trinkets have a bonus for, worked out each time, never stored. A chip set by hand copies them in and
-  sets `manual`.
-- The next boss: the boss in effect (`ns.Boss`), else the first alive after the last kill, in the game's order.
-- `PlanFor(boss, biomes, places)` gives the setup's trinkets, or with no setup the owned trinkets with a bonus
-  there. The card (`ns.Recommend`) and every row of the window go through it, so they cannot disagree.
-- A dungeon not stood in is planned by its name: `ns.InstancePlace` (biomes, place). A boss with no kind of
-  its own counts as what most of its dungeon is: `ns.BossKinds`.
-- Saving a suggestion (`MakeFor`) makes a setup for the kinds and biomes its trinkets have their bonus for
-  there, not for the boss. Only where no rule can say it (a bonus in the place itself, a setup of the same
-  trinkets that is for elsewhere) is the boss tied.
-- `ns.Wear` uses `C_Item.EquipItemByName(itemID, slot)`: out of combat only; asked in combat, it waits for the end.
-- One window (`Options.lua`: `ns.Open(page)`), three pages. `Setups.lua` supplies the Plan page through
-  `ns.BuildPlan` (its frame) and `ns.UpdatePlan` (draws it, returns its height); the window's `Update` calls
-  it only while that page shows.
-- The trinkets on the Plan page are lit by `Focus`: the boss picked; else what the setup in view is for;
-  else every boss and biome of the dungeon in view; else where you are.
-- The core calls every function in `ns.listeners` after a refresh; the card and the window follow through that.
+Removed with the raid card: reading the target's kind, place kinds, per-dungeon boss kinds, the recorder, setups, own mappings,
+mark styles and the minimap button. Inside dungeons and raids the target says nothing (below), so all of it guessed.
 
 ## What the client allows
 
 | Wanted | Result |
 |---|---|
-| Biome of where you are | **No API.** Derived from the place name |
+| Biome of where you are | **No API.** Derived from the place names |
 | Zone, subzone, instance name | Readable, in and out of combat |
 | Area name from an area ID | `C_Map.GetAreaInfo(id)`, in the client's language |
-| Target's creature type | **Hidden inside dungeons**, even out of combat. Expected readable outdoors |
-| Target's name | Its own restriction (`SecretWhenUnitNameIdentityRestricted`), not the type's. In a dungeon it looks hidden before the pull as well: with a boss targeted in Blackrock Spire, 1.5.0 found no boss by name (a player's screenshot, 2026-12-06). `/biome target` prints it |
-| Which boss is being fought | `ENCOUNTER_START` / `ENCOUNTER_END` give the encounter's number; `GetInstanceInfo`'s 8th return is the dungeon's map number. Not yet seen firing in a Forever dungeon |
-| What else a dungeon target reveals (level, health, model...) | Unknown. The recorder notes it in `BiomeTrinketsDB.probe`: read that file after a dungeon run, then build on what is really there |
-| Target's rank (elite, boss) | Readable inside dungeons |
+| Target's name, creature type, tooltip lines in a dungeon | **Hidden**, in and out of combat (recorder, Razorfen Kraul, 2026-12-06 to 2026-12-14) |
+| Target's level and rank in a dungeon | Readable |
+| Which fight starts and ends | `ENCOUNTER_START` / `ENCOUNTER_END`: encounter ID, name and `success` readable in dungeons (recorder, Razorfen Kraul and Ragefire Chasm, 2026-12-06 and 2026-12-14). Not yet seen in a raid |
+| Which bosses are dead on the lockout | `C_RaidLocks.IsEncounterComplete(mapID, encounterID, difficultyID)`, in the client's docs. Not yet seen in game. `RequestRaidInfo()` refreshes it |
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
 | Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText`. Incomplete until the item is loaded |
 | Line in every item tooltip | `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, fn)` |
-| Putting an item on | `C_Item.EquipItemByName(itemID, slot)` (no global of that name: it failed in game on 1.7.0), documented without restrictions; not in combat. Not yet seen in game from this addon, nor how the trinket menu's own rotation reacts to it |
-| A pull coming | Events `READY_CHECK`, `START_PLAYER_COUNTDOWN`, `START_TIMER` exist in the client's docs. Not yet seen firing |
 
 - Anything may come back as a **secret value**: no comparing, arithmetic, indexing or string methods on it.
   `type()` still says "string" or "number", so only `issecretvalue()` tells. Use `Plain()`.
@@ -65,25 +42,30 @@ Inside a dungeon the target's kind is hidden, so step 2 falls back in this order
 
 ## Game data
 
-Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?build=<build>`.
+Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?build=<build>`. Builds:
+`https://wago.tools/api/builds`, key `wowf`.
 
 | Fact | Where |
 |---|---|
 | A biome is an AreaGroup | `AreaGroupMember`: 9161 forest, 9162 marsh, 9163 wasteland, 9164 snowy, 9165 mountain, 9202 haunted, 9203 volcanic, 9324 cavern, 9326 city, 9097 desert |
+| An area inside another | `AreaTable.ParentAreaID`. A group holding a zone covers its subzones: Hyjal Summit (16597) makes every Hyjal wing Forest and Mountain |
 | An item's spells | `ItemXItemEffect` → `ItemEffect.SpellID` |
 | A spell's area list | `SpellCastingRequirements.RequiredAreasID`, also on spells it triggers (`SpellEffect.EffectTriggerSpell`) |
-| A spell's text | `Spell.Description_lang` |
 | Set bonuses | `ItemSetSpell` (`Threshold` = pieces needed), pieces in `ItemSet` |
-| Bosses per dungeon and raid | `DungeonEncounter` (`MapID`, `OrderIndex`, the encounter number as `ID`); `Map` names the map |
+| Bosses per raid | `DungeonEncounter` (`MapID`, the encounter number as `ID`); `Map` names the map |
+| A boss's creatures | `Criteria` type 0 (kill creature, `Asset` = creature ID) under the raid achievements' `CriteriaTree` |
+| A creature's type | **Not in the tables** (`Creature` has a few hundred rows, no raid boss). Wowhead's WoW Forever tooltips have it: `https://nether.wowhead.com/forever/tooltip/npc/<id>` (JSON; `www.wowhead.com` refuses plain downloads). The client caches it: `Cache\WDB\<locale>\creaturecache.wdb` |
+| Which subzone a boss is in | **Not in the tables** (`UiMapAssignment` has no raid rows). Wowhead's tooltip JSON carries map coordinates |
+| Encounter journal | `JournalEncounter`, `JournalInstance`: not in `wowf` |
 
+- The creature cache: header 24 bytes (`BOMW`, build, locale, record size, record version 4). Records: creature ID,
+  size, data. Data: 15 bytes of bit lengths (29 bits of title lengths, then 4 × name and alt name, 11 bits each),
+  the names, then the type byte 12 bytes on. Written when the game closes. `boss_kinds.py` reads it.
 - Some biome items have no area list on their spells: the biome is only in the text. Check both.
 - Items changed by hotfix have no `ItemSparse` row, so no name. Their IDs and spells are there.
-- Some areas in the biome lists have no name in `AreaTable` (new raid wings). `Areas.lua` carries their IDs.
-- The tables do not say which creatures a "Troll" or "Plant" bonus applies to. Only item text names the kind.
-- The tables do not say what kind of creature a boss is (`Creature` holds a few hundred rows, not the bosses).
-  `BOSS_KINDS` in `Data.lua` is written from general knowledge and unverified: 212 of 343 bosses set.
 - The client also carries items and sets of other game modes. Presence in the tables is not proof of existence.
-- Guide sites were incomplete: no Volcanic list, 17 biome items and all sets missing.
+- Guide sites were incomplete: no Volcanic list, 17 biome items and all sets missing. One gave Time-Lost Battalion
+  four types; the game has two (Giant, Humanoid).
 
 ## The trinket menu addon
 
@@ -96,51 +78,32 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 
 ## Seen in game
 
-| Seen (2026-12-05) | Not yet seen |
+| Seen | Not yet seen |
 |---|---|
-| Addon loads; `/biome` reads zone and subzone (Western Plaguelands) | Brackets, pulse, size 4, the black backing |
-| Instance name read (Scholomance: Haunted, Stronghold or City) | A creature bonus shown as active |
-| The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | |
-| The border on its black backing; an item for a kind with no type recognised (Dinosaurs); the tooltip saying the game hides the target, in The Shaper's Terrace (2026-12-06) | Whether a target's name is readable in a dungeon |
-| Target's kind hidden in Scholomance, rank readable | Whether the target's tooltip is readable in a dungeon |
-| Settings window draws; own-mapping chips shown | Target's kind outdoors |
-| The plan as its own window (2026-12-06): rows, kinds, suggested trinkets and the save chip for Stratholme, picked from the Southern Barrens | Putting trinkets on; the card inside a dungeon, its reminder |
-| The card in the open world, for a setup of the biome stood in (2026-12-06, Swamp of Sorrows): its trinket, the setup's name, Wear | |
-| The one window on its Plan page (2026-12-06, The Drowned City): pages' chips, `?` on bosses without a kind, a saved setup on the rows, your trinkets lit and dimmed, the Advanced chips at the side | The Mappings and Settings pages in the one window; a setup that follows its trinkets |
-| Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Minimap button; area names from IDs; sets |
+| Addon loads; zone and subzone read (Western Plaguelands, 2026-12-05) | The raid card; the new window |
+| Instance name read (Scholomance: Haunted, Stronghold or City) | `C_RaidLocks.IsEncounterComplete` |
+| The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | `ENCOUNTER_START` in a raid |
+| The border on its black backing (2026-12-06) | A creature bonus marked against a boss |
+| Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Area names from IDs; sets |
+| Encounter events with readable IDs; the target hidden (dungeons, 2026-12-06 to 2026-12-14) | |
 
 ## Pitfalls
 
 | Trap | Rule |
 |---|---|
-| Lists from guide sites | Use the game tables and `audit_db.py` |
-| A tooltip read once and remembered | An item still loading shows part of its text; a "no" from that hid a real bonus (seen in game). Keep an answer only when `C_Item.IsItemDataCachedByID` is true and no line was hidden; read again on `ITEM_DATA_LOAD_RESULT` |
-| Recognising known items from their tooltip at run time | `gen_areas.py` writes them into `Areas.lua` from the tables (`KNOWN_KIND_ITEMS`). The tooltip rule is for items the tables do not have yet |
-| A mark in one flat colour | It vanishes on an icon of that colour (pink border, pink icon: seen in game). Every style sits on a black backing |
-| A halo made wider and given a dark copy behind it | It veiled the icon (seen in game). The halo stays at the icon's edge, as the action bars draw it; strength is a second layer, not size |
-| Judging a mark's look without seeing it | Every style is a guess until drawn. The settings window has a live preview on three icons of different colours: ask for a screenshot of it |
-| Static dotted borders | Read as "selected". Dashes that march round the edge read as "look here": the Dashes style |
-| "Troll" treated as a creature type | Kinds without a type go in `KIND_WITHIN`: name or place decides |
-| Trash in a dungeon expected to be recognised | Its type is hidden and it is no boss. Only its name (if readable: `KIND_WORDS`, `KIND_NAME_PARTS`) or the place (`PLACE_KINDS`, or the player's own mapping) can say what it is |
-| Expecting the target to say which boss it is | In a dungeon nothing does before the pull. So every boss still alive counts until a fight names one or the player picks one; a wipe keeps the boss |
-| Asking the player to pick the boss first | Nobody did (the first player to try it targeted the boss and waited). The default has to work with no click |
-| Making the player stand in a dungeon to set something up for it | Setups are planned beforehand. Anything listed per dungeon has a picker over every dungeon and raid |
-| A window of every kind and biome to tick (37 chips) before any boss | The data already says what each boss is: the window leads with that, a row a boss. Rules by hand sit behind Advanced |
-| Two windows, one for setups and one for settings | One job, one window: pages. What a boss is gets corrected from its row (`?`, right-click), not by finding it in another window |
-| A list of your trinkets that opens on a click and shows only the best two a boss | All of them, always on the page, lit for what is picked: the choice is seen, not looked up |
-| A setup with two trinkets in it and nothing it is for, until chips are found behind Advanced (seen in game) | The trinkets say what it is for. Advanced only overrides |
-| The card under the character, in the `MEDIUM` layer | Other addons' bars sit there and drew over it: the player asked where it was (seen in game). It is in `HIGH`, starts right of the middle, and Settings can put it back |
-| A function called by the name in the docs, without the `Namespace` its docs file gives | `EquipItemByName` is nil; it is `C_Item.EquipItemByName`. The test's stand-in for the client had the global, so the test passed. A stand-in is given only what the client has, where the client has it |
-| Assuming bosses are done in order | True in most raids, not in many dungeons. The order is only the card's first guess; the name on it is a button |
-| Swapping gear automatically on a guess | A wrong guess would change gear unasked. The card offers; the player clicks Wear |
-| One encounter number per boss | The table has several (other game modes' versions of a dungeon). `INSTANCES` lists every number under one boss name |
-| A set piece marked when one piece is worn | A set counts only at `need` pieces (`wornPieces`) |
-| A kind word anywhere in a tooltip counts | Only in a sentence that says against / fighting / damage to / as much |
-| Biome phrases without "areas" ("Strongholds and Cities", "in swamps") | `BIOME_PHRASES` |
-| Place names compared raw | Always through `Key`: lower case, no leading "the", no spaces or punctuation |
+| Lists from guide sites | Use the game tables and `audit_db.py`. Boss kinds: `boss_kinds.py` |
+| A creature type from a guide | One guide was wrong for a boss of several creatures. Read the creatures' types (Wowhead's Forever data, the cache) |
+| The table's `OrderIndex` taken as the order of a raid | It is the achievement's list. Hyjal's east wing is met in another order |
+| A zone and an area inside it with one name (The Barrow Deeps) | A zone's name brings only the zone's biomes; the minimap shows the zone's name where there is no subzone |
+| Expecting the target to say which boss it is | Nothing does before the pull. The encounter events name the fight; the raid lock names the dead |
+| A tooltip read once and remembered | An item still loading shows part of its text. Keep an answer only when `C_Item.IsItemDataCachedByID` is true and no line was hidden; read again on `ITEM_DATA_LOAD_RESULT` |
+| A mark in one flat colour | It vanishes on an icon of that colour (seen in game). The edge sits on a black backing |
+| Gear swapped on a guess | The card suggests; the player chooses |
+| A frame in the `MEDIUM` layer | Other addons' bars drew over it (seen in game). The card is in `HIGH`; the window can put it back |
+| A function called by the name in the docs, without its `Namespace` | `EquipItemByName` is nil; it is `C_Item.EquipItemByName`. The stand-in client gets only what the client has, where it has it |
+| A saved table that is there but partial | Check each field (`hud.locked` missing left the card unlocked: caught by the test) |
 | Test stub returning a function for every unknown field | Frames return nil for unknown fields; the stub must too |
 | Secret stand-in caught by `type()` checks | The stand-in must report "string" / "number", or guards go untested |
 | Test firing events the addon never registered | The test's `Fire` only delivers registered events |
-| lupa's `%a` matches bytes above 127 | A non-Latin name test cannot tell `%a` rules apart offline |
 | Python in a Bash heredoc with apostrophes | Fails. Write the script to a file and run it |
 | `/reload` after adding a file to the `.toc` | Not enough. Restart the client |

@@ -8,9 +8,10 @@ All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
 2. `tools\fetch_db.py <folder> <build>`
 3. `tools\gen_areas.py <folder>`
 4. `tools\audit_db.py <folder>` and fix each line it prints (table below).
-5. `tools\test.py`, `tools\mutate.py`
-6. Copy `addon\BiomeTrinkets` into the game's `Interface\AddOns` and test in game with `/biome`.
-7. Commit on a branch as `feat: ...` (new data) or `fix: ...` (a correction), open a pull request, merge.
+5. `tools\boss_kinds.py --wowhead` if `RAIDS` changed.
+6. `tools\test.py`, `tools\mutate.py`
+7. Copy `addon\BiomeTrinkets` into the game's `Interface\AddOns` and test in game with `/biome where`.
+8. Commit on a branch as `feat: ...` (new data) or `fix: ...` (a correction), open a pull request, merge.
    The release action sets the version, tags it and attaches the zip. Do not edit `## Version` by hand.
 
 ## What the audit prints, and the fix
@@ -22,7 +23,20 @@ All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
 | `PROBLEM <item>` under biome items | Add `[itemID] = { "<biome>" }` to `BIOME_ITEMS` |
 | `NOT LISTED <item>` under named places | Add to `PLACE_ITEMS`, then run `gen_areas.py` again |
 | `NOT LISTED set` | Add to `SETS`: `name`, `need` (pieces), `pieces`, and `biomes`, `places` or `kinds` |
+| `MISSING in <raid>: <encounter>` | Add the boss to that raid in `RAIDS` (below) |
+| `PROBLEM <raid>: ...` | An encounter ID, name, area or `after` that the tables do not back |
 | A capitalised word that is a creature | New creature kind, below |
+
+## A new raid, or a new boss
+
+1. Map number and encounters: `DungeonEncounter` rows with that `MapID` (`Map` names it).
+2. Creatures: the raid achievement's `CriteriaTree` rows name each boss; their `Criteria` with `Type` 0 give the
+   creature ID (`Asset`). A boss of several creatures: Wowhead's IDs next to the one found.
+3. Kinds: `boss_kinds.py --wowhead` after writing `npcs`; it prints what the game says. Write that in `kinds`.
+4. Subzones: `AreaTable` rows with `ContinentID` = the map. `area` only where a source places the boss there;
+   otherwise leave it out and read `/biome where` after the pulls.
+5. `after` and the order of the list: from guides and Wowhead's coordinates (`docs/raids.md`, Sources).
+6. A row in `docs/raids.md`.
 
 ## Adding by hand
 
@@ -32,27 +46,16 @@ All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
 | **Biome item** | `BIOME_ITEMS[itemID] = { "<biome>", ... }` |
 | **Place item** | `PLACE_ITEMS[itemID] = { "<zone>", ... }` |
 | **Creature item** | Usually nothing: `gen_areas.py` lists it from the tables, and an item newer than the tables is read from its tooltip. To overrule both, `KIND_ITEMS[itemID] = { "<kind>" }` |
-| **Dungeon's enemy kind** | `PLACE_KINDS["<dungeon>"] = { "<kind>" }`. Only where the dungeon is plainly one kind |
-| **New dungeon, raid or boss** | Nothing by hand: `gen_areas.py` lists them from the tables (`INSTANCES` in `Areas.lua`) |
-| **A boss's kind** | `BOSS_KINDS["<boss name as the table writes it>"] = { "<kind>", ... }`. Not in the tables: from knowledge or from players' corrections |
-| **Creature kind the game has a type for** | `KIND_NAMES`, `KIND_WORDS`, and its type number in `KIND_IDS` |
-| **Creature kind with no type** (Trolls) | `KIND_NAMES`, `KIND_WORDS`, and `KIND_WITHIN` = its creature type, or `"any"`. If enemies of the kind do not carry its word in their name, the parts that do: `KIND_NAME_PARTS` ("saur" for Dinosaurs) |
+| **Creature kind** | `KIND_NAMES`, `KIND_WORDS`; for a creature type also `KIND_ONE` |
 | **New wording in tooltips** | Biome: `BIOME_WORDS` (with "areas") or `BIOME_PHRASES` (without). Creature: `VERSUS_WORDS` / `VERSUS_PHRASES` in `BiomeTrinkets.lua` |
-| **Whole new biome** | Its AreaGroup into `BIOME_GROUPS` in `tools/gamedata.py`; then `BIOME_NAMES`, `BIOME_PLACES`, `BIOME_WORDS`; and `BIOME_ORDER` in `Options.lua` |
+| **Whole new biome** | Its AreaGroup into `BIOME_GROUPS` in `tools/gamedata.py`; then `BIOME_NAMES`, `BIOME_SHORT`, `BIOME_PLACES`, `BIOME_WORDS` |
 
 Finding a new biome's AreaGroup: take an item whose text names it, look up its spells in
 `SpellCastingRequirements.csv`, and read `RequiredAreasID`. `AreaGroupMember.csv` lists that group's areas.
-
-## Without the tables
-
-- A wrong or missing place or item can be fixed in game: `/biome config`, own mappings. Nothing to release.
-- `/biome` in the place prints the names the client uses. Use exactly those in `Data.lua`.
-- `/biome target` on an enemy shows whether its kind is readable there.
 
 ## Rules for the lists
 
 - Item IDs, not names. Names in comments only; `(s)` marks a spell's name where the item's is unknown.
 - Place names in English, as the tables write them. `Areas.lua` covers other languages by ID.
 - Skip items and sets of other game modes that the client also carries: item IDs 2xxxxx, set IDs 16xx to 19xx.
-- `PLACE_KINDS` and `BOSS_KINDS` are judgement, not game data. Leave out what is not known: an unset boss shows
-  a `?` in the settings, which is better than a wrong kind.
+- A boss's kinds are its creatures' types, read from the game's data, never from a guide.
