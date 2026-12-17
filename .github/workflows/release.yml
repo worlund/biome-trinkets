@@ -76,7 +76,9 @@ jobs:
           fetch-depth: 0     # the tags, for the changelog
       - name: Build the zip of the version in the .toc
         if: inputs.curseforge == 'upload'
-        run: python3 tools/release_prepare.py "$(sed -n 's/^## Version: *//p' addon/BiomeTrinkets/BiomeTrinkets.toc | tr -d '\r')"
+        run: |
+          version=$(sed -n 's/^## Version: *//p' addon/BiomeTrinkets/BiomeTrinkets.toc | tr -d '\r')
+          python3 tools/release_prepare.py "$version"
       - name: CurseForge
         run: python3 tools/upload_curseforge.py ${{ inputs.curseforge == 'check' && '--check' || '' }}
         env:
