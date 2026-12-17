@@ -107,7 +107,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | The window: chips, thirteen rows, kinds, biomes, empty Wear slots, footer (2026-12-16). Five biomes were cut off and two headings printed over each other: fixed | |
 | The tooltip line "Bonus against Demons" on Royal Seal of Eldre'Thalas (2.1, 2026-12-17) | The window and card of 2026-12-17 (plans, roles, whole raid, trinket picker): only offline renders so far |
 | | Equipping from a click; the 30 s lock on a trinket's use after it is put on |
-| | The minimap button (2026-12-17): our own (its look, its drag) and LibDBIcon's |
+| The minimap button through LibDBIcon (other addons bring it), gathered by a minimap button collector; its tooltip: place, biomes, what a click does (2026-12-17) | Our own minimap button (no LibDBIcon): its look, its drag. Hiding it from the window or `/biome minimap` |
 | | Using a consumable from the card (its secure button); an oil or stone landing on the weapon |
 | | Aura and enchant IDs of the consumables against what the client returns; the last state kept in combat |
 | | Whether tooltip lines are readable in a raid and in combat; `GetItemCooldown`'s third return |
