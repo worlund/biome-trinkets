@@ -416,10 +416,11 @@ function ns.Bosses(mapID)
   return list
 end
 
--- The bosses still alive, the likeliest next first:
+-- The bosses you can pull now: alive and open, and the fight under way or the one last lost even if the list
+-- says they wait. A boss waiting for another is left out. The likeliest first:
 --   0 the fight under way; 1 the one last lost; 2 those of the subzone you stand in;
---   3 open, and the first alive of its part of the raid (its subzone or area; a boss with neither known is a
---     part of its own); 4 the other open ones; 5 waiting for another boss, first of its part; 6 the rest.
+--   3 the first of its part of the raid (its subzone; a boss whose subzone is not known is a part of its own);
+--   4 the others.
 -- Bosses not in the raid you are in: by the raid lock only, and `fight` (an encounter ID: the window's preview)
 -- counts as the fight under way.
 function ns.Upcoming(mapID, fight)
@@ -430,10 +431,11 @@ function ns.Upcoming(mapID, fight)
   if here then now = engaged end
   local fronts, list = {}, {}
   for _, entry in ipairs(ns.Bosses(mapID)) do
-    if not entry.dead then
-      local boss = entry.boss
+    local boss = entry.boss
+    local fought = boss.id == now or (here and boss.id == wiped)
+    if not entry.dead and (entry.open or fought) then
       local _, _, zone = BossPlace(boss, mapID)
-      local part = zone or boss.area or boss.id
+      local part = zone or boss.id
       local front = not fronts[part]
       fronts[part] = true
       local tier
@@ -443,10 +445,8 @@ function ns.Upcoming(mapID, fight)
         tier = 1
       elseif zone and zone == spot then
         tier = 2
-      elseif entry.open then
-        tier = front and 3 or 4
       else
-        tier = front and 5 or 6
+        tier = front and 3 or 4
       end
       entry.tier = tier
       list[#list + 1] = entry
@@ -454,7 +454,6 @@ function ns.Upcoming(mapID, fight)
   end
   table.sort(list, function(a, b)
     if a.tier ~= b.tier then return a.tier < b.tier end
-    if a.open ~= b.open then return a.open end
     return a.index < b.index
   end)
   return list

@@ -127,7 +127,7 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | A frame in the `MEDIUM` layer | Other addons' bars drew over it (seen in game). The card is in `HIGH`; the window can put it back |
 | A function called by the name in the docs, without its `Namespace` | `EquipItemByName` is nil; it is `C_Item.EquipItemByName`. The stand-in client gets only what the client has, where it has it |
 | A saved table that is there but partial | Check each field (`hud.locked` missing left the card unlocked: caught by the test) |
-| Bosses waiting for another ranked by list position only | Two of one wing showed before the others' first (seen in game). Each part (subzone, or area) has one first boss, open or waiting |
+| Bosses waiting for another on the card | Two of one wing showed before the others' first (seen in game), and a look-ahead past what can be pulled is not wanted. Only open bosses are listed, plus the fight and the last wipe |
 | Two texts anchored on one line | They print over each other (seen in game). One text that changes |
 | Test stub returning a function for every unknown field | Frames return nil for unknown fields; the stub must too |
 | Secret stand-in caught by `type()` checks | The stand-in must report "string" / "number", or guards go untested |
