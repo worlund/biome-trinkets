@@ -1,11 +1,20 @@
 # Tests every push and pull request. On main, a passing push is then released by semantic-release:
-# the commit messages since the last release decide the next version (see .releaserc.json).
+# the commit messages since the last release decide the next version (see .releaserc.json). A release's zip is
+# then uploaded to CurseForge. Run by hand (Actions, Release, Run workflow): check the CurseForge token, or
+# upload the version in the .toc again.
 name: Release
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      curseforge:
+        description: "CurseForge: check the token, or upload the version in the .toc"
+        type: choice
+        options: [check, upload]
+        default: check
 
 permissions:
   contents: read
@@ -52,3 +61,23 @@ jobs:
           semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Upload to CurseForge (only if a release was made)
+        run: python3 tools/upload_curseforge.py
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+
+  curseforge:
+    needs: test
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0     # the tags, for the changelog
+      - name: Build the zip of the version in the .toc
+        if: inputs.curseforge == 'upload'
+        run: python3 tools/release_prepare.py "$(sed -n 's/^## Version: *//p' addon/BiomeTrinkets/BiomeTrinkets.toc | tr -d '\r')"
+      - name: CurseForge
+        run: python3 tools/upload_curseforge.py ${{ inputs.curseforge == 'check' && '--check' || '' }}
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}

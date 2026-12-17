@@ -14,10 +14,12 @@ A WoW Forever addon (client 1.60.1, interface 16001) for trinkets with a biome, 
 
 ## Install
 
-1. Download `BiomeTrinkets-<version>.zip` from the [latest release](https://github.com/worlund/biome-trinkets/releases/latest).
-2. Extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that you get
-   `AddOns\BiomeTrinkets\BiomeTrinkets.toc`.
-3. Restart the game fully and tick **Biome Trinkets** in the AddOns list.
+| How | Steps |
+|---|---|
+| CurseForge app (updates itself) | World of Warcraft, **Forever**: search "Biome Trinkets", **Install** |
+| By hand | Download `BiomeTrinkets-<version>.zip` from the [latest release](https://github.com/worlund/biome-trinkets/releases/latest). Extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that you get `AddOns\BiomeTrinkets\BiomeTrinkets.toc` |
+
+Then restart the game fully and tick **Biome Trinkets** in the AddOns list.
 
 ## Use
 
@@ -73,7 +75,7 @@ Only bosses you can pull now are listed. The card shows three at most, or only t
 | `addon/BiomeTrinkets/BiomeTrinkets.lua` | Logic: place, items, raid state, next bosses, marks, tooltips, `/biome`. |
 | `addon/BiomeTrinkets/Hud.lua` | The raid card. |
 | `addon/BiomeTrinkets/Options.lua` | The window, the minimap button. |
-| `tools/` | Tests, the game-data audit, the generator, the boss-kind check. |
+| `tools/` | Tests, the game-data audit, the generator, the boss-kind check, the release zip and its CurseForge upload. |
 | `docs/raids.md` | Each raid: bosses, kinds, subzones, routes, sources. |
 | `docs/extending.md` | How to add zones, items, sets and raids after a game update. |
 | `docs/learnings.md` | What was learned about the client, the data and the trinket menu. |

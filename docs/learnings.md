@@ -112,6 +112,16 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | | Aura and enchant IDs of the consumables against what the client returns; the last state kept in combat |
 | | Whether tooltip lines are readable in a raid and in combat; `GetItemCooldown`'s third return |
 
+## CurseForge
+
+Same calls as the BigWigs packager's `release.sh` (v2.7.0).
+
+| Fact | Value |
+|---|---|
+| Upload API | `https://wow.curseforge.com/api`, header `X-Api-Token`. `GET /api/game/versions`; `POST /api/projects/<id>/upload-file` (multipart: `metadata` JSON, `file`) |
+| WoW Forever | Game version type 88568, version `1.60.1` (Interface 16001) |
+| A missing or wrong token | 401 or 403 from `/api/game/versions` (seen 2026-12-17): `--check` proves the token |
+
 ## Pitfalls
 
 | Trap | Rule |
