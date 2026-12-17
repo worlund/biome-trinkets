@@ -47,4 +47,7 @@ messages decide the version, so they follow Conventional Commits:
 
 - Work on a branch and open a pull request: the tests run there. Never commit straight to `main`.
 - Never edit `## Version` in the `.toc`, tag, or create a release by hand: the action does all three.
+- A release's zip goes to CurseForge too (`tools/upload_curseforge.py`; project in the `.toc`'s
+  `X-Curse-Project-ID`; token in the `CF_API_KEY` secret). Actions, Release, Run workflow: `check` tests the token,
+  `upload` sends the `.toc`'s version again. Never upload by hand what the action uploads.
 - New data from a game update (zones, items, sets, kinds) is a `feat:`. A wrong entry corrected is a `fix:`.
