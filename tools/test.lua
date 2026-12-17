@@ -527,11 +527,21 @@ Go("Hyjal Summit", "", "Hyjal Summit", 2981)
 Check("in Hyjal Summit", (ns.Raid()), 2981)
 local next1 = ns.Upcoming()
 Check("first: Bandalar", next1[1].boss.name, "Bandalar, Summit Guardian")
-Check("then the first boss of each wing, not two of one (seen in game, 2026-12-16)",
-  Names({ next1[2], next1[3], next1[4] }), "Old Gloomlurker, Ancient of Decay, Priestess of the Eclipse")
+Check("alone: every other boss waits for him", #next1, 1)
 Check("the raid lock was asked about this raid's difficulty", game.lockAsked[1] == 2981 and game.lockAsked[3], 0)
 Check("the card shows in a raid", card().shown, true)
 Check("its first row names Bandalar", select(2, ns.Card())[1].name.text, "Bandalar, Summit Guardian")
+Check("and no row for a boss that waits", CardRows(), 1)
+-- A boss pulled before the list says it can be (a wing's order is not known to be forced): it leads.
+Fire("ENCOUNTER_START", 3346, "Kathris the Haunted", 0, 20)
+Check("a fight with a boss that waits: that boss first", ns.Upcoming()[1].boss.name, "Kathris the Haunted")
+Fire("ENCOUNTER_END", 3346, "Kathris the Haunted", 0, 20, 0)
+Check("lost: still first", ns.Upcoming()[1].boss.name, "Kathris the Haunted")
+Check("then the open one", Names({ ns.Upcoming()[1], ns.Upcoming()[2] }), "Kathris the Haunted, Bandalar, Summit Guardian")
+Go("Mount Hyjal")
+Go("Hyjal Summit", "", "Hyjal Summit", 2981)
+BiomeTrinketsDB.seen[3346] = nil
+Check("left and back: the wipe forgotten", #ns.Upcoming(), 1)
 -- Bandalar dies: each wing's first boss is next.
 Fire("ENCOUNTER_START", 3337, "Bandalar, Summit Guardian", 0, 20)
 Check("a fight: that boss first", ns.Upcoming()[1].boss.name, "Bandalar, Summit Guardian")
@@ -540,11 +550,11 @@ Check("the card shows the fight", card().title.text:find("fighting", 1, true) ~=
 Fire("ENCOUNTER_END", 3337, "Bandalar, Summit Guardian", 0, 20, 1)
 Check("Bandalar dead: the three wings' first bosses lead",
   Names({ ns.Upcoming()[1], ns.Upcoming()[2], ns.Upcoming()[3] }), "Old Gloomlurker, Ancient of Decay, Priestess of the Eclipse")
-Check("the last three still wait", ns.Upcoming()[#ns.Upcoming()].boss.name, "The Wild King")
--- In a wing, its bosses lead, in the order they are met.
+Check("and no other: the rest wait", #ns.Upcoming(), 3)
+-- In a wing, its open boss leads.
 Go("Hyjal Summit", "Southern Peaks", "Hyjal Summit", 2981)
-Check("in Southern Peaks: its bosses lead",
-  Names({ ns.Upcoming()[1], ns.Upcoming()[2], ns.Upcoming()[3] }), "Priestess of the Eclipse, The Restoration of Ala'ro, Tracker Stillwind")
+Check("in Southern Peaks: its open boss leads, then the other wings'",
+  Names({ ns.Upcoming()[1], ns.Upcoming()[2], ns.Upcoming()[3] }), "Priestess of the Eclipse, Old Gloomlurker, Ancient of Decay")
 -- A wipe keeps the boss first.
 Fire("ENCOUNTER_START", 3341, "Priestess of the Eclipse", 0, 20)
 Check("the pull's subzone is noted", BiomeTrinketsDB.seen[3341].sub, "Southern Peaks")
@@ -599,8 +609,9 @@ Check("once pulled there: that subzone's", ns.BossLine(chillhowl, 3052), "Beast 
 -- Two open bosses known to share a subzone: the first leads, the second waits behind the other parts' first.
 BiomeTrinketsDB.seen[3486] = { sub = "Shimmering Cavern" }
 for _, id in ipairs({ 3491, 3486, 3489, 3483, 3484 }) do BiomeTrinketsDB.seen[id] = { sub = "Shimmering Cavern" } end
-Check("an open boss before one behind the door, even of another part",
+Check("five open in one subzone: in their order",
   Names({ ns.Upcoming(3052)[1], ns.Upcoming(3052)[2], ns.Upcoming(3052)[3] }), "Chillhowl, Elder Tangleclaw, Khalith the Dreadspinner")
+Check("none of those behind the door", #ns.Upcoming(3052), 5)
 for _, id in ipairs({ 3489, 3483, 3484 }) do BiomeTrinketsDB.seen[id] = nil end
 Check("the Barrow Deeps from outside: one boss a part",
   Names({ ns.Upcoming(3052)[1], ns.Upcoming(3052)[2], ns.Upcoming(3052)[3] }), "Chillhowl, Khalith the Dreadspinner, Well of Sorrow")
@@ -1039,15 +1050,14 @@ for id, value in pairs(locked) do game.lock[id] = value end
 -------------------------------------------------------------------------------
 Go("Hyjal Summit", "", "Hyjal Summit", 2981) -- everyone but Nythus and The Wild King is dead
 Check("the card lists the bosses left", card().title.text, "Hyjal Summit  \194\183  next")
-Check("it shows the two bosses left", CardRows(), 2)
+Check("it shows Nythus alone: The Wild King waits for him", CardRows(), 1)
 game.worn[13] = EMBLEM
 Fire("PLAYER_EQUIPMENT_CHANGED")
-Check("the card's rows are unchanged by gear", CardRows(), 2)
+Check("the card's rows are unchanged by gear", CardRows(), 1)
 for id in pairs(game.lock) do game.lock[id] = nil end
 Fire("UPDATE_INSTANCE_INFO")
-Check("three bosses at most", CardRows(), 3)
+Check("a fresh raid: Bandalar alone", CardRows(), 1)
 -- Each boss's plan: the next boss's in big icons on a line of its own, the others' small after their name.
-ns.Mine("use")[3338] = { STONE } -- a consumable chosen for Old Gloomlurker
 ns.Refresh()
 local cardRows = select(2, ns.Card())
 Check("the next boss's plan on the card: the trinket for your role's stat first (+42 AP)", cardRows[1].icons[1].itemID, RUNE)
@@ -1064,8 +1074,6 @@ equipped = nil
 cardRows[1].icons[3].scripts.OnClick(cardRows[1].icons[3])
 Check("a click on one to take off does nothing", equipped, nil)
 Check("what is left to do, on the boss's line", cardRows[1].todo.text:find("2 to equip", 1, true) ~= nil, true)
-Check("the boss after it: its consumable last, at the right edge", cardRows[2].icons[1].itemID, STONE)
-Check("with the count you carry", cardRows[2].icons[1].count.text, "1")
 -- A consumable you carry, used with a click on the card, out of combat: a secure button laid over its icon.
 local bandalar = Boss(hyjal, "Bandalar, Summit Guardian")
 table.insert(game.bags, MIGHT)
@@ -1099,22 +1107,33 @@ ns.Mine("use")[bandalar.id] = nil
 table.remove(game.bags)
 Fire("BAG_UPDATE_DELAYED")
 Check("nothing to use: none shown", users[1].shown, false)
-Check("a kind only a spell potion of yours is for: grey for physical damage", cardRows[2].info.text:find(ns.Hex(ns.DIM, "Elemental"), 1, true) ~= nil, true)
 Check("one you have nothing for, grey", cardRows[1].info.text:find(ns.Hex(ns.DIM, "Humanoid"), 1, true) ~= nil, true)
 Check("a biome you have something for", cardRows[1].info.text:find(ns.Hex(ns.LIT, "Forest"), 1, true) ~= nil, true)
 Check("not one you have nothing for", cardRows[1].info.text:find("Mountain", 1, true), nil)
-ns.Mine("use")[3338] = nil
+-- The rows after the first: Bandalar dead, each wing's first boss can be pulled.
+game.lock[bandalar.id] = true
+Fire("UPDATE_INSTANCE_INFO")
+Check("Bandalar dead: a row for each wing's first boss", CardRows(), 3)
+Check("the second, Ancient of Decay", cardRows[2].name.text, "Ancient of Decay")
+ns.Mine("use")[3344] = { STONE } -- a consumable chosen for Ancient of Decay
+ns.Refresh()
+Check("the boss after it: its consumable last, at the right edge", cardRows[2].icons[1].itemID, STONE)
+Check("with the count you carry", cardRows[2].icons[1].count.text, "1")
+Check("a kind only a spell potion of yours is for: grey for physical damage", cardRows[2].info.text:find(ns.Hex(ns.DIM, "Elemental"), 1, true) ~= nil, true)
+ns.Mine("use")[3344] = nil
 ns.Refresh()
 Check("physical damage: no spell-damage potion on the card", cardRows[2].icons[1].itemID ~= PURGE, true)
 -- A buff that comes or goes shows at once.
-ns.Mine("use")[3338] = { STONE }
+ns.Mine("use")[3344] = { STONE }
 game.weaponEnchant = 2684
 Fire("UNIT_AURA", "target")
 Check("another's buffs change nothing", cardRows[2].icons[1].stateName, "bags")
 Fire("UNIT_INVENTORY_CHANGED", "player")
 Check("your weapon's do", cardRows[2].icons[1].stateName, "applied")
 game.weaponEnchant = nil
-ns.Mine("use")[3338] = nil
+ns.Mine("use")[3344] = nil
+game.lock[bandalar.id] = nil
+Fire("UPDATE_INSTANCE_INFO")
 Fire("UNIT_AURA", "player")
 -- In combat: stays, fades or hides; off is off. The client calls PLAYER_REGEN_DISABLED before its lockdown begins.
 Fire("PLAYER_REGEN_DISABLED")

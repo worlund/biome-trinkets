@@ -55,14 +55,14 @@ boss's biomes: that fight's subzone is not known yet; the addon adds it once the
 | Order | Bosses |
 |---|---|
 | Left out | Dead on your raid lock (the game's), or killed since you came in |
+| Left out | Waiting for another boss (a wing behind Bandalar, Hyjal's last three, the Barrow Deeps' door) |
 | 1 | The fight under way |
 | 2 | The boss last lost to, until it dies |
-| 3 | Bosses of the subzone you stand in |
+| 3 | Open bosses of the subzone you stand in |
 | 4 | The first open boss of each wing |
 | 5 | Other open bosses |
-| 6 | Bosses waiting for another (a wing behind Bandalar, Hyjal's last three, the Barrow Deeps' door): each wing's first, then the rest |
 
-The card shows three, or only the boss being fought. Routes, sources and what is not known yet: [docs/raids.md](docs/raids.md).
+Only bosses you can pull now are listed. The card shows three at most, or only the boss being fought. Routes, sources and what is not known yet: [docs/raids.md](docs/raids.md).
 
 ## Project
 
