@@ -26,6 +26,7 @@ local function Defaults()
     seen = {},    -- encounter ID -> { sub = the subzone it was pulled in }
     window = { allClasses = false }, -- the lists: everything, or only what your class and role would use
     roles = {},   -- "Name-Realm" -> the role you play: "physical", "spells", "healer" or "tank"
+    minimap = { hide = false, minimapPos = 215 }, -- the button; LibDBIcon's names, so it can keep its place here
   }
 end
 
@@ -1759,22 +1760,32 @@ function ns.ItemName(itemID)
   return type(name) == "string" and name or ("item " .. itemID)
 end
 
--- /biome where: what the addon sees, for checking it and for the docs.
-local function Where()
-  Refresh()
+-- Where you are, its biomes, and in a raid the bosses next (nil outside one): for /biome where and the minimap
+-- button.
+function ns.Summary()
   local here = {}
   for _, name in pairs(places) do here[#here + 1] = name end
   table.sort(here)
-  print(ns.TITLE .. "you are in " .. (#here > 0 and table.concat(here, " / ") or "a place with no name"))
   local biomes = Names(active, ns.BIOME_NAMES)
-  print("  biomes: " .. (biomes ~= "" and biomes or "none known for this place"))
+  local coming
   if raid then
     local names = {}
     for _, entry in ipairs(ns.Upcoming(raid)) do
       if #names < 3 then names[#names + 1] = entry.boss.shown or entry.boss.name end
     end
-    print("  " .. ns.RAIDS[raid].name .. ", next: " .. (#names > 0 and table.concat(names, ", ") or "nobody left"))
+    coming = ns.RAIDS[raid].name .. ", next: " .. (#names > 0 and table.concat(names, ", ") or "nobody left")
   end
+  return #here > 0 and table.concat(here, " / ") or "a place with no name",
+    biomes ~= "" and biomes or "none known for this place", coming
+end
+
+-- /biome where: what the addon sees, for checking it and for the docs.
+local function Where()
+  Refresh()
+  local here, biomes, coming = ns.Summary()
+  print(ns.TITLE .. "you are in " .. here)
+  print("  biomes: " .. biomes)
+  if coming then print("  " .. coming) end
   local any = false
   for id, seen in pairs(db.seen) do
     local entry = bossOf[id]
@@ -1799,8 +1810,13 @@ SlashCmdList.BIOMETRINKETS = function(message)
     Where()
   elseif command == "" or command == "config" or command == "options" then
     if ns.Open then ns.Open() end
+  elseif command == "minimap" then
+    db.minimap.hide = not db.minimap.hide
+    print(ns.TITLE .. "minimap button " .. (db.minimap.hide and "hidden" or "shown"))
+    Refresh() -- the button and the window follow
   else
-    print(ns.TITLE .. "/biome: the window (trinkets per boss, the raid card). /biome where: what the addon sees.")
+    print(ns.TITLE .. "/biome: the window (trinkets per boss, the raid card). /biome where: what the addon sees."
+      .. " /biome minimap: the minimap button on or off.")
   end
 end
 
@@ -1826,6 +1842,8 @@ events:SetScript("OnEvent", function(self, event, arg1, ...)
     if not modes[db.hud.mode] then db.hud.mode = "fade" end
     if type(db.hud.locked) ~= "boolean" then db.hud.locked = true end
     if type(db.hud.off) ~= "boolean" then db.hud.off = false end
+    if type(db.minimap.hide) ~= "boolean" then db.minimap.hide = false end
+    if type(db.minimap.minimapPos) ~= "number" then db.minimap.minimapPos = 215 end
     NameAreas()
     HookTooltips()
     self:UnregisterEvent("ADDON_LOADED")

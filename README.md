@@ -23,7 +23,9 @@ A WoW Forever addon (client 1.60.1, interface 16001) for trinkets with a biome, 
 
 | Do | How |
 |---|---|
-| Open the window | `/biome`, or its entry in the addon list's menu |
+| Open the window | `/biome`, the minimap button, or its entry in the addon list's menu |
+| Use the minimap button | Click: the window. Right-click: `/biome where`. Drag: around the minimap. Tooltip: where you are, its biomes, the bosses next |
+| Hide or show the minimap button | Window, top: **Minimap button**, or `/biome minimap` |
 | Set your role | Window, top right: **Role** (click to change; a `?` means not set yet). Plans and lists keep to it |
 | See a boss's plan | Window: the boss in the list. The plan is chosen for you (**Auto**: your two best trinkets for it, the consumables you carry) |
 | Choose a boss's trinkets | Click one of the plan's two trinket slots: every trinket you have, those with a bonus for the boss first. Right-click a slot to empty it |
@@ -70,7 +72,7 @@ The card shows three, or only the boss being fought. Routes, sources and what is
 | `addon/BiomeTrinkets/Areas.lua` | Area IDs per biome, the areas they lie in, creature-kind items. Generated, never edited by hand. |
 | `addon/BiomeTrinkets/BiomeTrinkets.lua` | Logic: place, items, raid state, next bosses, marks, tooltips, `/biome`. |
 | `addon/BiomeTrinkets/Hud.lua` | The raid card. |
-| `addon/BiomeTrinkets/Options.lua` | The window. |
+| `addon/BiomeTrinkets/Options.lua` | The window, the minimap button. |
 | `tools/` | Tests, the game-data audit, the generator, the boss-kind check. |
 | `docs/raids.md` | Each raid: bosses, kinds, subzones, routes, sources. |
 | `docs/extending.md` | How to add zones, items, sets and raids after a game update. |

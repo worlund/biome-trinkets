@@ -2,7 +2,7 @@
 -- there. For a boss: what it is, where it is fought, its plan (what the raid card shows, and what is left to do),
 -- and three lists to change the plan from: your gear that fits, the consumables that fit, and what fits that you do
 -- not have. For the whole raid: what the plans need you to bring, and what you lack that would help the most
--- bosses. Below, how the card behaves.
+-- bosses. Below, how the card behaves. At the end of this file, the minimap button that opens the window.
 local _, ns = ...
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
@@ -958,6 +958,7 @@ local function Update()
   local db = ns.DB()
   for mode, chip in pairs(modeChips) do chip:SetOn(db.hud.mode == mode) end
   window.cardOn:SetOn(not db.hud.off)
+  window.minimap:SetOn(not db.minimap.hide)
   local role, set = ns.Role(), ns.RoleSet()
   for name, chip in pairs(window.roles) do
     chip:SetOn(name == role)
@@ -1123,6 +1124,12 @@ local function Build()
   title:SetText("Biome Trinkets")
   local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", window, "TOPRIGHT", 0, 0)
+  window.minimap = CheckBox(window, "Minimap button", function()
+    local minimap = ns.DB().minimap
+    minimap.hide = not minimap.hide
+    ns.Refresh()
+  end, "A button on the minimap that opens this window. /biome minimap does the same.")
+  window.minimap:SetPoint("LEFT", title, "RIGHT", 16, 0)
   -- What you play: the plans and lists keep to it. One button a role; the one lit is yours ("?": your class's usual
   -- one, not chosen yet: a click on it confirms it).
   window.roles = {}
@@ -1315,3 +1322,123 @@ table.insert(ns.listeners, Update)
 function BiomeTrinkets_OnAddonCompartmentClick()
   ns.Open()
 end
+
+-------------------------------------------------------------------------------
+-- The minimap button
+-------------------------------------------------------------------------------
+-- With LibDataBroker and LibDBIcon loaded (another addon brings them) the button is theirs, and goes wherever your
+-- minimap addon puts such buttons. Without them it is a plain round one of our own, under the name LibDBIcon gives
+-- its buttons, so minimap addons treat both alike. Its place: an angle in degrees, 0 at the right, counter-clockwise,
+-- as LibDBIcon counts it (BiomeTrinketsDB.minimap.minimapPos).
+local NAME = "BiomeTrinkets"
+local ICON = 134413 -- the addon's icon in the addon list (Briarwood Reed)
+local made          -- the button is there: ours or LibDBIcon's
+local own           -- ours, when LibDBIcon is not there
+local appliedHide   -- the setting last applied: shown or hidden only when it changes, not against a minimap addon
+
+local function FillTooltip(tooltip)
+  local here, biomes, coming = ns.Summary()
+  local green = ns.GREEN
+  tooltip:AddLine("Biome Trinkets", green[1], green[2], green[3])
+  tooltip:AddLine(here, 1, 1, 1, true)
+  tooltip:AddLine("Biomes: " .. biomes, 0.85, 0.85, 0.85, true)
+  if coming then tooltip:AddLine(coming, 0.85, 0.85, 0.85, true) end
+  tooltip:AddLine("Click: the window. Right-click: what the addon sees, in chat. Drag: move it.", 0.5, 0.5, 0.5, true)
+end
+
+local function Click(_, mouseButton)
+  if mouseButton == "RightButton" then SlashCmdList.BIOMETRINKETS("where") else ns.Open() end
+end
+
+local function Place()
+  local angle = math.rad(ns.DB().minimap.minimapPos)
+  own:ClearAllPoints()
+  own:SetPoint("CENTER", Minimap, "CENTER", math.cos(angle) * (Minimap:GetWidth() / 2 + 5),
+    math.sin(angle) * (Minimap:GetHeight() / 2 + 5))
+end
+
+-- The angle from the minimap's centre to the cursor.
+local function Follow()
+  local x, y = GetCursorPosition()
+  local midX, midY = Minimap:GetCenter()
+  local scale = Minimap:GetEffectiveScale()
+  x, y, midX, midY, scale = ns.Plain(x), ns.Plain(y), ns.Plain(midX), ns.Plain(midY), ns.Plain(scale)
+  if not (x and y and midX and midY and scale and scale > 0) then return end
+  ns.DB().minimap.minimapPos = math.deg(math.atan2(y / scale - midY, x / scale - midX)) % 360
+  Place()
+end
+
+local function MakeOwn()
+  own = CreateFrame("Button", "LibDBIcon10_" .. NAME, Minimap)
+  own:SetSize(31, 31)
+  own:SetFrameStrata("MEDIUM")
+  own:SetFrameLevel(8)
+  own:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+  local ring = own:CreateTexture(nil, "OVERLAY")
+  ring:SetSize(50, 50)
+  ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+  ring:SetPoint("TOPLEFT", own, "TOPLEFT", 0, 0)
+  local back = own:CreateTexture(nil, "BACKGROUND")
+  back:SetSize(24, 24)
+  back:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
+  back:SetPoint("CENTER", own, "CENTER", 0, 0)
+  local icon = own:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(18, 18)
+  icon:SetTexture(ICON)
+  icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
+  icon:SetPoint("CENTER", own, "CENTER", 0, 0)
+  own:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  own:RegisterForDrag("LeftButton")
+  own:SetScript("OnClick", Click)
+  own:SetScript("OnDragStart", function(self) self:SetScript("OnUpdate", Follow) end)
+  own:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+  own:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    FillTooltip(GameTooltip)
+    GameTooltip:Show()
+  end)
+  own:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- Something else showing it (a minimap button collector) does not undo "hidden".
+  own:HookScript("OnShow", function(self)
+    if ns.DB().minimap.hide then self:Hide() end
+  end)
+  Place()
+  Minimap:HookScript("OnSizeChanged", Place)
+end
+
+local function ApplyMinimap()
+  local hide = ns.DB().minimap.hide
+  if not made or hide == appliedHide then return end
+  appliedHide = hide
+  local icons = LibStub and LibStub("LibDBIcon-1.0", true)
+  if icons and icons:IsRegistered(NAME) then
+    if hide then icons:Hide(NAME) else icons:Show(NAME) end
+  elseif own then
+    own:SetShown(not hide)
+  end
+end
+
+-- At login, when every addon, and the libraries they bring, are loaded.
+local function MakeButton()
+  if made or not Minimap then return end
+  made = true
+  local broker = LibStub and LibStub("LibDataBroker-1.1", true)
+  local icons = LibStub and LibStub("LibDBIcon-1.0", true)
+  if broker and icons then
+    local object = broker:GetDataObjectByName(NAME) or broker:NewDataObject(NAME, {
+      type = "launcher", text = "Biome Trinkets", icon = ICON, OnClick = Click, OnTooltipShow = FillTooltip,
+    })
+    if not icons:IsRegistered(NAME) then icons:Register(NAME, object, ns.DB().minimap) end
+  else
+    MakeOwn()
+  end
+  ApplyMinimap()
+end
+
+local login = CreateFrame("Frame")
+login:RegisterEvent("PLAYER_LOGIN")
+login:SetScript("OnEvent", function(self)
+  self:UnregisterEvent("PLAYER_LOGIN")
+  MakeButton()
+end)
+table.insert(ns.listeners, ApplyMinimap)
