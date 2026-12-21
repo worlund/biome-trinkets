@@ -194,8 +194,18 @@ def main() -> int:
     killed = set()
     if (game.folder / "Criteria.csv").exists():
         killed = {int(r["Asset"]) for r in game.rows("Criteria") if r["Type"] == "0"}  # "kill this creature"
+    rooms = {}  # a room's name -> the areas it lies in, by the buildings' own table
+    if (game.folder / "WMOAreaTable.csv").exists():
+        for r in game.rows("WMOAreaTable"):
+            rooms.setdefault(r["AreaName_lang"], set()).add(int(r["AreaTableID"]))
     for map_id, raid in sorted(addon.raids.items()):
         map_id = int(map_id)
+        for room, area in (raid.rooms or {}).items():
+            # The table may give the raid's own area for a room of a wing (The Undergrove's): no contradiction.
+            inside = rooms.get(room, set()) - {0, int(raid.area)}
+            if rooms and (room not in rooms or inside and inside != {int(area)}):
+                problems += 1
+                print(f"  PROBLEM {raid.name}: room {room} is listed in area {area}, the table has {sorted(rooms.get(room, []))}")
         listed = set()
         for boss in raid.bosses.values():
             enc = encounters.get(int(boss.id))

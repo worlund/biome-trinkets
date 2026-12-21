@@ -34,7 +34,8 @@ All lists are in `addon/BiomeTrinkets/Data.lua`. `Areas.lua` is generated.
    creature ID (`Asset`). A boss of several creatures: Wowhead's IDs next to the one found.
 3. Kinds: `boss_kinds.py --wowhead` after writing `npcs`; it prints what the game says. Write that in `kinds`.
 4. Subzones: `AreaTable` rows with `ContinentID` = the map. `area` only where a source places the boss there;
-   otherwise leave it out and read `/biome where` after the pulls.
+   otherwise leave it out and read `/biome where` after the pulls. A pull noted in a room that is no `AreaTable` row:
+   its `WMOAreaTable` row names the subzone (`AreaTableID`); add the room to the raid's `rooms`.
 5. `after` and the order of the list: from guides and Wowhead's coordinates (`docs/raids.md`, Sources).
 6. A row in `docs/raids.md`.
 

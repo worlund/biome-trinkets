@@ -319,6 +319,7 @@ ns.SETS = {
 --   area: the subzone the fight is in, whose biomes count with the raid's own; nil where not known (the
 --     addon then learns it at the pull). after: bosses that must be dead first. The list is in the order
 --     the bosses are met.
+--   rooms: names the client shows inside a subzone (WMOAreaTable), and that subzone.
 -------------------------------------------------------------------------------
 local BEAST, DEMON, DRAGON, ELEMENTAL, GIANT = "beast", "demon", "dragonkin", "elemental", "giant"
 local HUMANOID, UNDEAD = "humanoid", "undead"
@@ -326,7 +327,10 @@ local HUMANOID, UNDEAD = "humanoid", "undead"
 -- Area IDs (AreaTable).
 local ONYXIAS_LAIR = 2159
 local HYJAL_SUMMIT, SOUTHERN_PEAKS, VERDANT_LABYRINTH, THE_UNDERGROVE = 16597, 16587, 16590, 16805
+local DREAMBOUND_PINNACLE = 17845
 local BARROW_DEEPS = 16871
+local SHIMMERING_CAVERN, VORDANAR_PRISON, VAULT_OF_CHAINS = 17179, 17181, 17182
+local SEAT_OF_THE_RAVEN, FUNGI_FOREST, SILKEN_HOLLOW, LAIR_OF_THE_SEER = 17184, 17185, 17187, 17188
 
 local HYJAL_WINGS = { 3338, 3345, 3346, 3344, 3339, 3340, 3341, 3342, 3343 }
 local BARROW_OPEN = { 3491, 3486, 3489, 3483, 3484 }
@@ -337,7 +341,10 @@ ns.RAIDS = {
   } },
   -- Bandalar first. Then three wings, in any order: north (The Undergrove), east (Verdant Labyrinth),
   -- south (Southern Peaks). Then the last three, one after the other, in the Rootspire (no area of its own).
-  [2981] = { name = "Hyjal Summit", area = HYJAL_SUMMIT, bosses = {
+  [2981] = { name = "Hyjal Summit", area = HYJAL_SUMMIT, rooms = {
+    ["The Sunken Monolith"] = THE_UNDERGROVE, ["Burial Chamber"] = THE_UNDERGROVE, ["Hyjal Caverns"] = THE_UNDERGROVE,
+    ["Pinnacle of the Dream"] = DREAMBOUND_PINNACLE,
+  }, bosses = {
     { id = 3337, name = "Bandalar, Summit Guardian", npcs = { 249790 }, kinds = { HUMANOID }, area = HYJAL_SUMMIT },
     { id = 3338, name = "Old Gloomlurker", npcs = { 250070 }, kinds = { ELEMENTAL }, area = THE_UNDERGROVE,
       after = { 3337 } },
@@ -361,22 +368,29 @@ ns.RAIDS = {
       area = HYJAL_SUMMIT, after = HYJAL_WINGS },
     { id = 3348, name = "Nythus the Dreambound", npcs = { 250078 }, kinds = { DRAGON }, area = HYJAL_SUMMIT,
       after = { 3347 } },
-    { id = 3349, name = "The Wild King", npcs = { 250079 }, kinds = { HUMANOID }, area = HYJAL_SUMMIT,
+    { id = 3349, name = "The Wild King", npcs = { 250079 }, kinds = { HUMANOID }, area = DREAMBOUND_PINNACLE,
       after = { 3348 } },
   } },
   -- Three entrances (Mount Hyjal, Winterspring, Blackmaw Hold), each reaching the first five, in any order.
   -- The rest are behind a door that the Brooch of the Wardens opens, forged from fragments the five drop.
-  [3052] = { name = "The Barrow Deeps", area = BARROW_DEEPS, bosses = {
-    { id = 3491, name = "Chillhowl", npcs = { 259867 }, kinds = { BEAST } },
-    { id = 3486, name = "Elder Tangleclaw", npcs = { 259904 }, kinds = { HUMANOID } },
-    { id = 3489, name = "Khalith the Dreadspinner", npcs = { 259902 }, kinds = { BEAST } },
-    { id = 3483, name = "Well of Sorrow", npcs = { 259866 }, kinds = { ELEMENTAL } },
-    { id = 3484, name = "Amethrax", npcs = { 259907 }, kinds = { GIANT } },
-    { id = 3487, name = "Del'lynar Songwood", npcs = { 259911 }, kinds = { HUMANOID }, after = BARROW_OPEN },
+  -- Umbrinoth last: Sonya Darkhallow, killed and then resurrected, opens the way.
+  [3052] = { name = "The Barrow Deeps", area = BARROW_DEEPS, rooms = {
+    ["Prison of Desire"] = VORDANAR_PRISON, ["Enfeeblement Chamber"] = VORDANAR_PRISON,
+    ["Vor'danaar Prison"] = VORDANAR_PRISON, -- the client spells it both ways
+  }, bosses = {
+    { id = 3491, name = "Chillhowl", npcs = { 259867 }, kinds = { BEAST }, area = SHIMMERING_CAVERN },
+    { id = 3486, name = "Elder Tangleclaw", npcs = { 259904 }, kinds = { HUMANOID }, area = LAIR_OF_THE_SEER },
+    { id = 3489, name = "Khalith the Dreadspinner", npcs = { 259902 }, kinds = { BEAST }, area = SILKEN_HOLLOW },
+    { id = 3483, name = "Well of Sorrow", npcs = { 259866 }, kinds = { ELEMENTAL }, area = FUNGI_FOREST },
+    { id = 3484, name = "Amethrax", npcs = { 259907 }, kinds = { GIANT }, area = SHIMMERING_CAVERN },
+    { id = 3487, name = "Del'lynar Songwood", npcs = { 259911 }, kinds = { HUMANOID },
+      area = VORDANAR_PRISON, after = BARROW_OPEN },
     { id = 3485, name = "Torment of the Sayaad", shown = "Ravus and Darlissa", npcs = { 259905, 259906 },
-      kinds = { DEMON }, after = BARROW_OPEN },
-    { id = 3490, name = "Sonya Darkhallow", npcs = { 259912 }, kinds = { HUMANOID }, after = BARROW_OPEN },
-    { id = 3488, name = "Umbrinoth", npcs = { 259913 }, kinds = { DEMON }, after = BARROW_OPEN },
+      kinds = { DEMON }, area = VORDANAR_PRISON, after = BARROW_OPEN },
+    { id = 3490, name = "Sonya Darkhallow", npcs = { 259912 }, kinds = { HUMANOID },
+      area = SEAT_OF_THE_RAVEN, after = BARROW_OPEN },
+    { id = 3488, name = "Umbrinoth", npcs = { 259913 }, kinds = { DEMON }, area = VAULT_OF_CHAINS,
+      after = { 3490 } },
   } },
 }
 

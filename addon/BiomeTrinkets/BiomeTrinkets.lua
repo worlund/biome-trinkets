@@ -152,6 +152,7 @@ local function NameAreas()
     for _, boss in ipairs(info.bosses) do
       if boss.area then named(boss.area) end
     end
+    for _, areaID in pairs(info.rooms or {}) do named(areaID) end
   end
 end
 
@@ -401,12 +402,27 @@ local function BossPlace(boss, mapID)
 end
 ns.BossPlace = BossPlace
 
--- Every boss of a raid in its order: { boss, index, dead, open (all it waits for are dead) }.
-function ns.Bosses(mapID)
+-- All that has to die before a boss can be pulled: what it waits for, what those wait for, and so on.
+local function Before(id, dead)
+  dead = dead or {}
+  for _, need in ipairs(bossOf[id] and bossOf[id].boss.after or {}) do
+    if not dead[need] then
+      dead[need] = true
+      Before(need, dead)
+    end
+  end
+  return dead
+end
+
+-- Every boss of a raid in its order: { boss, index, dead, open (all it waits for are dead) }. `at` (a checkpoint,
+-- see ns.Upcoming): as the raid stands there, whatever the raid lock says.
+function ns.Bosses(mapID, at)
   local info = ns.RAIDS[mapID]
   if not info then return {} end
-  local dead = {}
-  for _, boss in ipairs(info.bosses) do dead[boss.id] = Dead(boss.id, mapID) end
+  local before, dead = at and Before(at.boss), {}
+  for _, boss in ipairs(info.bosses) do
+    if before then dead[boss.id] = before[boss.id] or false else dead[boss.id] = Dead(boss.id, mapID) end
+  end
   local list = {}
   for index, boss in ipairs(info.bosses) do
     local open = true
@@ -416,47 +432,48 @@ function ns.Bosses(mapID)
   return list
 end
 
--- The bosses you can pull now: alive and open, and the fight under way or the one last lost even if the list
--- says they wait. A boss waiting for another is left out. The likeliest first:
---   0 the fight under way; 1 the one last lost; 2 those of the subzone you stand in;
---   3 the first of its part of the raid (its subzone; a boss whose subzone is not known is a part of its own);
---   4 the others.
--- Bosses not in the raid you are in: by the raid lock only, and `fight` (an encounter ID: the window's preview)
--- counts as the fight under way.
-function ns.Upcoming(mapID, fight)
+-- The part of the raid you stand in, as its subzone's key: the subzone itself, or the one a room lies in (the
+-- client names the room there): from the raid's list, else from a boss pulled in that room before.
+local function Wing(mapID)
+  local spot = Spot()
+  if not spot then return nil end
+  for room, areaID in pairs(ns.RAIDS[mapID].rooms or {}) do
+    if Key(room) == spot then return areaKey[areaID] or nil end
+  end
+  for _, boss in ipairs(ns.RAIDS[mapID].bosses) do
+    local seen = db.seen[boss.id]
+    if type(seen) == "table" and Key(seen.sub) == spot then return (select(3, BossPlace(boss, mapID))) end
+  end
+  return spot
+end
+
+-- The bosses you can pull now: alive, and all they wait for dead. In a fight: that boss alone. In a part of the
+-- raid with such a boss: that part's only. Elsewhere: every one, in the raid's order. The one last lost leads, and
+-- (like the fight) counts even if the list says it waits.
+-- A raid you are not in: by the raid lock only. `at`, a checkpoint for the preview, instead of the lock and of where
+-- you are: { boss = an encounter ID: all before it are dead (nil: nobody is), outside = true: not in its part of the
+-- raid yet, fight = true: it is being fought }.
+function ns.Upcoming(mapID, at)
   mapID = mapID or raid
-  local here = mapID == raid and raid ~= nil
-  local spot = here and Spot() or nil
-  local now = fight
-  if here then now = engaged end
-  local fronts, list = {}, {}
-  for _, entry in ipairs(ns.Bosses(mapID)) do
-    local boss = entry.boss
-    local fought = boss.id == now or (here and boss.id == wiped)
-    if not entry.dead and (entry.open or fought) then
-      local _, _, zone = BossPlace(boss, mapID)
-      local part = zone or boss.id
-      local front = not fronts[part]
-      fronts[part] = true
-      local tier
-      if boss.id == now then
-        tier = 0
-      elseif here and boss.id == wiped then
-        tier = 1
-      elseif zone and zone == spot then
-        tier = 2
-      else
-        tier = front and 3 or 4
+  local now, lost, wing
+  if at then
+    now = at.fight and at.boss or nil
+    if at.boss and not at.outside then wing = select(3, BossPlace(bossOf[at.boss].boss, mapID)) end
+  elseif raid and mapID == raid then
+    now, lost, wing = engaged, wiped, Wing(mapID)
+  end
+  local all, near = {}, {}
+  for _, entry in ipairs(ns.Bosses(mapID, at)) do
+    local id = entry.boss.id
+    if not entry.dead and (entry.open or id == now or id == lost) then
+      if id == now then return { entry } end
+      table.insert(all, id == lost and 1 or #all + 1, entry)
+      if wing and select(3, BossPlace(entry.boss, mapID)) == wing then
+        table.insert(near, id == lost and 1 or #near + 1, entry)
       end
-      entry.tier = tier
-      list[#list + 1] = entry
     end
   end
-  table.sort(list, function(a, b)
-    if a.tier ~= b.tier then return a.tier < b.tier end
-    return a.index < b.index
-  end)
-  return list
+  return #near > 0 and near or all
 end
 
 -- The raid you are in (map number), the fight under way, and the boss the marks are for.

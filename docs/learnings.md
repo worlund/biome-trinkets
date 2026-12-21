@@ -10,7 +10,8 @@ Client 1.60.1, interface 16001. Tables of build 71427. Rewritten 2026-12-16 for 
 2. **Item**: its biomes, places and kinds from `Data.lua` and `Areas.lua`, else read from its own tooltip text.
    Set pieces count at `need` worn.
 3. **Raid** (`ns.RAIDS`, by `GetInstanceInfo`'s 8th return): dead from the raid lock and from `ENCOUNTER_END`; the
-   fight from `ENCOUNTER_START`; the next bosses ranked by `ns.Upcoming` (README, "Which boss is next").
+   fight from `ENCOUNTER_START`; the bosses to pull from `ns.Upcoming` (README, "Which boss is next"). The window's
+   preview gives it a checkpoint (`ns.Checkpoint`) in place of the lock and of where you are.
 4. **A boss's biomes**: its subzone's and those of every area it lies in (`AREA_PARENTS`), else the subzone noted
    at its last pull (`BiomeTrinketsDB.seen`), else the raid's own area's.
 5. **Mark**: an item is marked when its biome or place bonus is active here, or its kind fits the first upcoming
@@ -41,8 +42,9 @@ mark styles. Inside dungeons and raids the target says nothing (below), so all o
 | Area name from an area ID | `C_Map.GetAreaInfo(id)`, in the client's language |
 | Target's name, creature type, tooltip lines in a dungeon | **Hidden**, in and out of combat (recorder, Razorfen Kraul, 2026-12-06 to 2026-12-14) |
 | Target's level and rank in a dungeon | Readable |
-| Which fight starts and ends | `ENCOUNTER_START` / `ENCOUNTER_END`: encounter ID, name and `success` readable in dungeons (recorder, Razorfen Kraul and Ragefire Chasm, 2026-12-06 and 2026-12-14). Not yet seen in a raid |
-| Which bosses are dead on the lockout | `C_RaidLocks.IsEncounterComplete(mapID, encounterID, difficultyID)`, in the client's docs. Not yet seen in game. `RequestRaidInfo()` refreshes it |
+| Which fight starts and ends | `ENCOUNTER_START` / `ENCOUNTER_END`: encounter ID, name and `success` readable in dungeons (recorder, Razorfen Kraul and Ragefire Chasm, 2026-12-06 and 2026-12-14) and in all three raids (pulls noted, 2026-12-21) |
+| Which wing you are in | The subzone's name. Inside a building the client gives the room's (The Sunken Monolith), which is in `WMOAreaTable`, not in `AreaTable`. At Old Gloomlurker and Bandalar there is none |
+| Which bosses are dead on the lockout | `C_RaidLocks.IsEncounterComplete(mapID, encounterID, difficultyID)`, seen in game (The Barrow Deeps, 2026-12-21). `RequestRaidInfo()` refreshes it |
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
 | Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText`. Incomplete until the item is loaded |
 | Combat starting | `PLAYER_REGEN_DISABLED` fires before `InCombatLockdown()` is true: take combat from the event |
@@ -72,7 +74,8 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Bosses per raid | `DungeonEncounter` (`MapID`, the encounter number as `ID`); `Map` names the map |
 | A boss's creatures | `Criteria` type 0 (kill creature, `Asset` = creature ID) under the raid achievements' `CriteriaTree` |
 | A creature's type | **Not in the tables** (`Creature` has a few hundred rows, no raid boss). Wowhead's WoW Forever tooltips have it: `https://nether.wowhead.com/forever/tooltip/npc/<id>` (JSON; `www.wowhead.com` refuses plain downloads). The client caches it: `Cache\WDB\<locale>\creaturecache.wdb` |
-| Which subzone a boss is in | **Not in the tables** (`UiMapAssignment` has no raid rows). Wowhead's tooltip JSON carries map coordinates |
+| Which subzone a boss is in | **Not in the tables** (`UiMapAssignment` has no raid rows). Wowhead's tooltip JSON carries map coordinates. The addon notes it at the pull |
+| The rooms of a subzone | `WMOAreaTable`: `AreaName_lang`, `AreaTableID` (the area it lies in), `WMOID` (the building) |
 | Encounter journal | `JournalEncounter`, `JournalInstance`: not in `wowf` |
 
 - The creature cache: header 24 bytes (`BOMW`, build, locale, record size, record version 4). Records: creature ID,
@@ -97,9 +100,10 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 
 | Seen | Not yet seen |
 |---|---|
-| Addon loads; zone and subzone read (Western Plaguelands, 2026-12-05) | The raid card inside a raid; a fight's preview |
-| Instance name read (Scholomance: Haunted, Stronghold or City) | `C_RaidLocks.IsEncounterComplete` |
-| The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | `ENCOUNTER_START` in a raid |
+| Addon loads; zone and subzone read (Western Plaguelands, 2026-12-05) | The raid card of 2026-12-21: its look, wings, the preview's checkpoints. Only offline renders so far |
+| Instance name read (Scholomance: Haunted, Stronghold or City) | |
+| The raid card in a raid (2.2.0); `C_RaidLocks.IsEncounterComplete`; `ENCOUNTER_START` in raids (2026-12-21) | |
+| The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | |
 | The border on its black backing (2026-12-06) | A creature bonus marked against a boss |
 | Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Area names from IDs; sets |
 | Encounter events with readable IDs; the target hidden (dungeons, 2026-12-06 to 2026-12-14) | |
