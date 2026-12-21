@@ -41,6 +41,8 @@ local game = {
     [11] = "Sumpfland", [15] = "D\195\188stermarschen", [616] = "Mount Hyjal", [2159] = "Onyxia's Lair",
     [16597] = "Hyjal Summit", [16587] = "Southern Peaks", [16590] = "Verdant Labyrinth", [16805] = "The Undergrove",
     [16871] = "The Barrow Deeps", [17180] = "The Barrow Deeps", [17179] = "Shimmering Cavern",
+    [17181] = "Vor'danar Prison", [17182] = "Vault of Chains", [17184] = "Seat of the Raven", [17185] = "Fungi Forest",
+    [17187] = "Silken Hollow", [17188] = "Lair of the Seer", [17845] = "Dreambound Pinnacle",
   },
 }
 
@@ -49,7 +51,7 @@ local function Widget(protected)
   function w:SetScript(name, fn) self.scripts[name] = fn end
   function w:SetText(text) self.text = text end
   function w:GetText() return self.text end
-  function w:GetStringWidth() return #(self.text or "") * 6 end
+  function w:GetStringWidth() return #(self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") * 6 end
   function w:SetTexture(texture) self.texture = texture end
   function w:SetAlpha(alpha) self.alpha = alpha end
   function w:SetSize(width, height) self.width, self.height = width, height end
@@ -252,6 +254,13 @@ end
 local ns = {}
 assert(loadstring(DATA, "@Data.lua"))("BiomeTrinkets", ns)
 assert(loadstring(AREAS, "@Areas.lua"))("BiomeTrinkets", ns)
+-- Two weapon coatings against Undead, which wait for the Scourge Invasion and are not listed (LEFT_OUT in
+-- tools/gamedata.py): put in here, so that the rules for coatings stay checked. And the one potion against Undead is
+-- a paladin's: for every class here, but where that is what is checked.
+local LISTED = { stone = ns.KIND_CONSUMABLES[23122], oil = ns.KIND_CONSUMABLES[23123], might = ns.ITEM_CLASSES[20620] }
+ns.KIND_CONSUMABLES[23122], ns.CONSUMABLE_EFFECTS[23122] = { "undead" }, { enchant = 2684, ["for"] = "ap" }
+ns.KIND_CONSUMABLES[23123], ns.CONSUMABLE_EFFECTS[23123] = { "undead" }, { enchant = 2685, ["for"] = "spell" }
+ns.ITEM_CLASSES[20620] = nil
 assert(loadstring(MAIN, "@BiomeTrinkets.lua"))("BiomeTrinkets", ns)
 assert(loadstring(HUD, "@Hud.lua"))("BiomeTrinkets", ns)
 assert(loadstring(OPTIONS, "@Options.lua"))("BiomeTrinkets", ns)
@@ -324,7 +333,10 @@ for mapID, raid in pairs(ns.RAIDS) do
     for _, kind in ipairs(boss.kinds) do Check(boss.name .. "'s kind " .. kind .. " is known", ns.KIND_NAMES[kind] ~= nil, true) end
     for _, need in ipairs(boss.after or {}) do Check(boss.name .. " waits for a boss of its raid", here[need], true) end
     if boss.area and boss.area ~= raid.area then
-      Check(boss.name .. "'s area lies in its raid's", ns.AREA_PARENTS[boss.area], raid.area)
+      -- An area in no biome (Dreambound Pinnacle) is not in the generated list: audit_db.py checks its map.
+      local biome = false
+      for _, list in pairs(ns.BIOME_AREAS) do for _, id in ipairs(list) do biome = biome or id == boss.area end end
+      Check(boss.name .. "'s area lies in its raid's", ns.AREA_PARENTS[boss.area], biome and raid.area or nil)
     end
   end
 end
@@ -477,7 +489,8 @@ Check("tooltip: nothing for a hidden item ID", #Tooltip(SECRET_ID), 0)
 -------------------------------------------------------------------------------
 local OIL, STONE, PURGE, DEMONIC = 23123, 23122, 250954, 9224 -- Blessed Wizard Oil, Consecrated Sharpening Stone (Undead)
 local MIGHT, SLAYER = 20620, 273507 -- Holy Mightstone (Undead), Enchant Weapon - Lesser Elemental Slayer
-for _, id in ipairs({ OIL, STONE, PURGE, DEMONIC, MIGHT, SLAYER }) do game.slots[id] = "" end
+local ACCURACY, AGGRESSION, PRECISION, SWIFTNESS = 274273, 274274, 274275, 274276 -- the Flasks of Natural ...
+for _, id in ipairs({ OIL, STONE, PURGE, DEMONIC, MIGHT, SLAYER, ACCURACY, AGGRESSION, PRECISION, SWIFTNESS }) do game.slots[id] = "" end
 game.slots[RING] = "INVTYPE_FINGER"
 game.worn[13], game.worn[14] = RUNE, PLAIN
 game.bags = { HEART, SECRET_ID, EMBLEM, RING, SEAL, RUNE, COLLAR, CANNON, STONE, PURGE }
@@ -546,21 +559,39 @@ Check("left and back: the wipe forgotten", #ns.Upcoming(), 1)
 Fire("ENCOUNTER_START", 3337, "Bandalar, Summit Guardian", 0, 20)
 Check("a fight: that boss first", ns.Upcoming()[1].boss.name, "Bandalar, Summit Guardian")
 Check("and alone on the card", CardRows(), 1)
-Check("the card shows the fight", card().title.text:find("fighting", 1, true) ~= nil, true)
+Check("no title: in a raid the card speaks for itself", card().title.text, "")
 Fire("ENCOUNTER_END", 3337, "Bandalar, Summit Guardian", 0, 20, 1)
 Check("Bandalar dead: the three wings' first bosses lead",
   Names({ ns.Upcoming()[1], ns.Upcoming()[2], ns.Upcoming()[3] }), "Old Gloomlurker, Ancient of Decay, Priestess of the Eclipse")
 Check("and no other: the rest wait", #ns.Upcoming(), 3)
 -- In a wing, its open boss leads.
 Go("Hyjal Summit", "Southern Peaks", "Hyjal Summit", 2981)
-Check("in Southern Peaks: its open boss leads, then the other wings'",
-  Names({ ns.Upcoming()[1], ns.Upcoming()[2], ns.Upcoming()[3] }), "Priestess of the Eclipse, Old Gloomlurker, Ancient of Decay")
+Check("in Southern Peaks: its open boss alone", Names(ns.Upcoming()), "Priestess of the Eclipse")
+Check("alone on the card too", CardRows(), 1)
+Check("with what it is under its name", select(2, ns.Card())[1].info.shown, true)
+-- Inside a wing the client may name the room: The Undergrove's are listed.
+Go("Hyjal Summit", "The Sunken Monolith", "Hyjal Summit", 2981)
+Check("in a room of The Undergrove: that wing's boss alone", Names(ns.Upcoming()), "Old Gloomlurker")
+-- A room nobody listed, where a boss of the wing was pulled before.
+Go("Hyjal Summit", "Rotting Glade", "Hyjal Summit", 2981)
+Check("a room not known: every wing's", #ns.Upcoming(), 3)
+BiomeTrinketsDB.seen[3340] = { sub = "Rotting Glade" }
+Check("once a boss was pulled there: its wing's", Names(ns.Upcoming()), "Ancient of Decay")
+BiomeTrinketsDB.seen[3340] = nil
+Go("Hyjal Summit", "Southern Peaks", "Hyjal Summit", 2981)
 -- A wipe keeps the boss first.
 Fire("ENCOUNTER_START", 3341, "Priestess of the Eclipse", 0, 20)
 Check("the pull's subzone is noted", BiomeTrinketsDB.seen[3341].sub, "Southern Peaks")
 Fire("ENCOUNTER_END", 3341, "Priestess of the Eclipse", 0, 20, 0)
 Go("Hyjal Summit", "", "Hyjal Summit", 2981)
 Check("after a wipe, out of the wing: still first", ns.Upcoming()[1].boss.name, "Priestess of the Eclipse")
+Check("the other wings' after it", #ns.Upcoming(), 3)
+Go("Hyjal Summit", "Verdant Labyrinth", "Hyjal Summit", 2981)
+Check("off to another wing instead: that wing's alone", Names(ns.Upcoming()), "Ancient of Decay")
+game.lock[3344], game.lock[3339], game.lock[3340] = true, true, true
+Fire("UPDATE_INSTANCE_INFO")
+Check("a wing with nobody left: the others'", Names(ns.Upcoming()), "Priestess of the Eclipse, Old Gloomlurker")
+Go("Hyjal Summit", "", "Hyjal Summit", 2981)
 -- The raid lock says who is dead, also for a kill not seen (another night, a reload).
 game.lock[3338], game.lock[3345], game.lock[3346] = true, true, true
 game.lock[3344], game.lock[3339], game.lock[3340] = true, true, true
@@ -603,19 +634,32 @@ Check("Nythus: the raid's biomes", ns.BossLine(nythus, 2981), "Dragonkin  \194\1
 Check("Gharalis: its wing's too", ns.BossLine(gharalis, 2981), "Undead  \194\183  Cavern, Forest, Haunted, Marsh, Mountain")
 Check("Tracker Stillwind: Snowy from Southern Peaks", ns.BossLine(stillwind, 2981), "Humanoid  \194\183  Forest, Mountain, Snowy")
 local chillhowl = Boss(barrow, "Chillhowl")
+Check("Chillhowl: Snowy from Shimmering Cavern", ns.BossLine(chillhowl, 3052), "Beast  \194\183  Cavern, Snowy")
+Check("Ravus and Darlissa: Vor'danar Prison's", ns.BossLine(Boss(barrow, "Torment of the Sayaad"), 3052),
+  "Demon  \194\183  Cavern, City, Wasteland")
+local chillhowlArea = chillhowl.area
+chillhowl.area = nil -- as in a raid still to be mapped
 Check("a boss whose subzone is not known: the raid's, and '+?'", ns.BossLine(chillhowl, 3052), "Beast  \194\183  Cavern +?")
 BiomeTrinketsDB.seen[3491] = { sub = "Shimmering Cavern" }
 Check("once pulled there: that subzone's", ns.BossLine(chillhowl, 3052), "Beast  \194\183  Cavern, Snowy")
--- Two open bosses known to share a subzone: the first leads, the second waits behind the other parts' first.
-BiomeTrinketsDB.seen[3486] = { sub = "Shimmering Cavern" }
-for _, id in ipairs({ 3491, 3486, 3489, 3483, 3484 }) do BiomeTrinketsDB.seen[id] = { sub = "Shimmering Cavern" } end
-Check("five open in one subzone: in their order",
-  Names({ ns.Upcoming(3052)[1], ns.Upcoming(3052)[2], ns.Upcoming(3052)[3] }), "Chillhowl, Elder Tangleclaw, Khalith the Dreadspinner")
-Check("none of those behind the door", #ns.Upcoming(3052), 5)
-for _, id in ipairs({ 3489, 3483, 3484 }) do BiomeTrinketsDB.seen[id] = nil end
-Check("the Barrow Deeps from outside: one boss a part",
-  Names({ ns.Upcoming(3052)[1], ns.Upcoming(3052)[2], ns.Upcoming(3052)[3] }), "Chillhowl, Khalith the Dreadspinner, Well of Sorrow")
-BiomeTrinketsDB.seen[3486] = nil
+BiomeTrinketsDB.seen[3491], chillhowl.area = nil, chillhowlArea
+Check("the Barrow Deeps from outside: the five in front of the door, in order", Names(ns.Upcoming(3052)),
+  "Chillhowl, Elder Tangleclaw, Khalith the Dreadspinner, Well of Sorrow, Amethrax")
+Go("The Barrow Deeps", "", "The Barrow Deeps", 3052)
+Check("inside: a line for each on the card", CardRows(), 5)
+Go("The Barrow Deeps", "Shimmering Cavern", "The Barrow Deeps", 3052)
+Check("in Shimmering Cavern: its two", Names(ns.Upcoming()), "Chillhowl, Amethrax")
+for _, id in ipairs({ 3491, 3486, 3489, 3483, 3484 }) do game.lock[id] = true end
+Go("The Barrow Deeps", "Prison of Desire", "The Barrow Deeps", 3052)
+Check("in a room of the prison: the prison's two", Names(ns.Upcoming()), "Del'lynar Songwood, Torment of the Sayaad")
+Go("The Barrow Deeps", "", "The Barrow Deeps", 3052)
+Check("behind the door: Umbrinoth waits for Sonya Darkhallow", Names(ns.Upcoming()),
+  "Del'lynar Songwood, Torment of the Sayaad, Sonya Darkhallow")
+for _, boss in ipairs(barrow) do game.lock[boss.id] = true end
+Fire("UPDATE_INSTANCE_INFO")
+Check("every boss dead: no card in the raid", card().shown, false)
+for _, boss in ipairs(barrow) do game.lock[boss.id] = nil end
+Go("Mount Hyjal")
 BiomeTrinketsDB.seen[stillwind.id] = { sub = "Moonwell Ledge" }
 Check("pulled in a room the tables do not have: the listed subzone stays", ns.BossLine(stillwind, 2981),
   "Humanoid  \194\183  Forest, Mountain, Snowy")
@@ -721,6 +765,90 @@ table.remove(game.bags)
 game.class, game.className, game.classID = "WARRIOR", "Warrior", 1
 Fire("BAG_UPDATE_DELAYED")
 Check("the card's gear, as the plan has it", ns.ForBoss(gharalis, 2981, 2)[2].id, CANNON)
+-- The flasks of Hyjal: for every boss of the two raids there, one at a time.
+local function Flasks(boss, all)
+  local out = {}
+  for _, item in ipairs(ns.ConsumablesFor(boss, all)) do if item.flask then out[#out + 1] = item.id end end
+  table.sort(out)
+  return table.concat(out, ",")
+end
+local FOUR = table.concat({ ACCURACY, AGGRESSION, PRECISION, SWIFTNESS }, ",")
+local onyxiaBoss, chillhowl = ns.RAIDS[249].bosses[1], ns.RAIDS[3052].bosses[1]
+Check("the flasks of Hyjal fit Hyjal Summit", Flasks(gharalis), FOUR)
+Check("and The Barrow Deeps", Flasks(chillhowl), FOUR)
+Check("not Onyxia's Lair", Flasks(onyxiaBoss), "")
+Check("for their place", Offered(ACCURACY).why, "place")
+Check("what it is", ns.UseKind(ACCURACY), "Flask")
+ns.SetRole("spells")
+Check("spells: not the one against dodges", Flasks(gharalis), table.concat({ ACCURACY, AGGRESSION, SWIFTNESS }, ","))
+ns.SetRole("healer")
+Check("a healer: crit and haste", Flasks(gharalis), table.concat({ AGGRESSION, SWIFTNESS }, ","))
+ns.SetRole("physical")
+table.insert(game.bags, AGGRESSION)
+table.insert(game.bags, SWIFTNESS)
+Fire("BAG_UPDATE_DELAYED")
+Check("carrying some: no other to get", Flasks(gharalis), table.concat({ AGGRESSION, SWIFTNESS }, ","))
+Check("all of them when everything is asked for", Flasks(gharalis, true), FOUR)
+local function PlanFlasks()
+  local out = {}
+  for _, item in ipairs(ns.Plan(gharalis, 2981).use) do if item.flask then out[#out + 1] = item.id end end
+  return table.concat(out, ",")
+end
+Check("one flask in the plan", PlanFlasks(), tostring(AGGRESSION))
+game.auras[1293743] = true
+Check("the one on you, if one is", PlanFlasks(), tostring(SWIFTNESS))
+game.auras[1293743] = nil
+ns.ToggleUse(gharalis.id, SWIFTNESS)
+local chosen = table.concat(ns.Mine("use")[gharalis.id], ",")
+Check("choosing the other takes the first's place", chosen:find(tostring(AGGRESSION), 1, true) == nil
+  and chosen:find(tostring(SWIFTNESS), 1, true) ~= nil, true)
+ns.ResetPlan(gharalis.id)
+local lockedNow = {}
+for id, value in pairs(game.lock) do lockedNow[id] = value end
+for id in pairs(game.lock) do game.lock[id] = nil end
+local flaskNeed
+for _, item in ipairs(ns.Packing(2981).use) do if item.id == AGGRESSION then flaskNeed = item end end
+Check("for the whole raid: it is for every boss", flaskNeed.bosses, 13)
+Check("and one is enough", flaskNeed.need, 1)
+for id, value in pairs(lockedNow) do game.lock[id] = value end
+table.remove(game.bags)
+table.remove(game.bags)
+Fire("BAG_UPDATE_DELAYED")
+local WHILE = "Use: Increases your Stamina by 30. While in Mount Hyjal, Hyjal Summit, and the Barrow Deeps, you also gain 2% "
+local HYJAL_AREA = 16597
+for id, words in pairs({ [ACCURACY] = "Hit Chance", [AGGRESSION] = "Critical Strike Chance", [SWIFTNESS] = "Haste",
+  [PRECISION] = "reduced chance to be dodged or parried" }) do game.tooltips[id] = { "Flask", WHILE .. words .. "." } end
+Check("what a flask gives here: hit", ns.BonusText(ACCURACY, "place", HYJAL_AREA, true), "+2% hit")
+Check("crit", ns.BonusText(AGGRESSION, "place", HYJAL_AREA, true), "+2% crit")
+Check("haste", ns.BonusText(SWIFTNESS, "place", HYJAL_AREA, true), "+2% haste")
+Check("not dodge, for fewer dodges by the enemy", ns.BonusText(PRECISION, "place", HYJAL_AREA, true), "+2% expertise")
+
+-- What is not in this version of the game is in no list; a paladin's quest gives the potion against Undead.
+Check("the Scourge Invasion's stone and oil are not listed", LISTED.stone == nil and LISTED.oil == nil, true)
+local gone = {}
+for _, id in ipairs({ 227967, 20147, 279851, 289302, 3278, 23206 }) do
+  for _, list in ipairs({ ns.BIOME_ITEMS, ns.PLACE_ITEMS, ns.KIND_ITEMS, ns.KNOWN_KIND_ITEMS, ns.KIND_CONSUMABLES }) do
+    if list[id] then gone[#gone + 1] = id end
+  end
+end
+Check("nor items the server refuses, test items, Naxxramas's", #gone, 0)
+ns.ITEM_CLASSES[MIGHT] = LISTED.might
+Check("Holy Mightstone: not for a warrior", Offered(MIGHT), nil)
+game.class, game.className, game.classID = "PALADIN", "Paladin", 2
+Check("but for a paladin", Offered(MIGHT) ~= nil, true)
+game.class, game.className, game.classID = "WARRIOR", "Warrior", 1
+ns.ITEM_CLASSES[MIGHT] = nil
+-- Gear with a stat against a kind (no spell): listed, and its size read in the client's words.
+Check("a raid drop with attack power against Beasts", ns.Fits(278222, chillhowl, 3052), "kind")
+Check("one with both, against Undead", ns.Fits(278504, gharalis, 2981), "kind")
+game.tooltips[278222] = { "Beastbreaker", "+42 Attack Power Vs Beasts" }
+game.tooltips[278504] = { "Gharalis' Nightmare", "+30 Attack Power Vs Undead", "+18 Spell Damage Vs Undead" }
+Check("how much", ns.BonusText(278222, "kind", "beast"), "+42 AP")
+Check("the one for your role", ns.BonusText(278504, "kind", "undead"), "+30 AP")
+ns.SetRole("spells")
+Check("and for spells", ns.BonusText(278504, "kind", "undead"), "+18 SP")
+ns.SetRole("physical")
+
 -- The trinkets a plan takes off: as many as it puts on, one whose bonus does nothing here first.
 game.worn[14] = CANNON
 Fire("PLAYER_EQUIPMENT_CHANGED")
@@ -1018,14 +1146,14 @@ Check("counted everywhere when everything is asked for", Wished(gharalis, true)[
 for id, value in pairs(locked2) do game.lock[id] = value end
 local sets = {}
 for _, entry in ipairs(ns.SetsFor(gharalis, 2981)) do sets[entry.set.name] = entry end
-Check("armour sets against Undead are offered", sets["Battlegear of Undead Slaying"] ~= nil, true)
-Check("with how many pieces you carry", sets["Battlegear of Undead Slaying"].have, 0)
+Check("armour sets against Undead are offered", sets["Chain of the Scarlet Crusade"] ~= nil, true)
+Check("with how many pieces you carry", sets["Chain of the Scarlet Crusade"].have, 0)
 Check("not those for another kind", sets["Demonheart Raiment"], nil)
-game.kinds[23087] = { 4, 2 } -- one piece of leather
+game.kinds[10332] = { 4, 2 } -- one piece of leather
 sets = {}
 for _, entry in ipairs(ns.SetsFor(gharalis, 2981)) do sets[entry.set.name] = entry end
-Check("not a set one of whose pieces your class would not wear", sets["Battlegear of Undead Slaying"], nil)
-game.kinds[23087] = nil
+Check("not a set one of whose pieces your class would not wear", sets["Chain of the Scarlet Crusade"], nil)
+game.kinds[10332] = nil
 -- The whole raid: what its plans need, and what would help the most bosses.
 local locked = {}
 for id, value in pairs(game.lock) do locked[id] = value end
@@ -1049,7 +1177,6 @@ for id, value in pairs(locked) do game.lock[id] = value end
 -- The card.
 -------------------------------------------------------------------------------
 Go("Hyjal Summit", "", "Hyjal Summit", 2981) -- everyone but Nythus and The Wild King is dead
-Check("the card lists the bosses left", card().title.text, "Hyjal Summit  \194\183  next")
 Check("it shows Nythus alone: The Wild King waits for him", CardRows(), 1)
 game.worn[13] = EMBLEM
 Fire("PLAYER_EQUIPMENT_CHANGED")
@@ -1057,23 +1184,30 @@ Check("the card's rows are unchanged by gear", CardRows(), 1)
 for id in pairs(game.lock) do game.lock[id] = nil end
 Fire("UPDATE_INSTANCE_INFO")
 Check("a fresh raid: Bandalar alone", CardRows(), 1)
--- Each boss's plan: the next boss's in big icons on a line of its own, the others' small after their name.
+-- Each boss's plan: a boss alone has big icons on a line of their own, one of several small ones after its name.
 ns.Refresh()
 local cardRows = select(2, ns.Card())
 Check("the next boss's plan on the card: the trinket for your role's stat first (+42 AP)", cardRows[1].icons[1].itemID, RUNE)
 Check("then the place item (its text not read)", cardRows[1].icons[2].itemID, COLLAR)
-Check("in your bags: a badge says so", cardRows[1].icons[1].stateName, "bags")
-Check("drawn", cardRows[1].icons[1].badge.shown, true)
-Check("then, grey, the trinkets it takes off: one doing nothing here first", cardRows[1].icons[3].itemID == EMBLEM
-  and cardRows[1].icons[3].stateName, "out")
-Check("both", cardRows[1].icons[4].itemID == PLAIN and cardRows[1].icons[4].stateName, "out")
+Check("in your bags", cardRows[1].icons[1].stateName, "bags")
+Check("an amber edge says so", cardRows[1].icons[1].todo.shown, true)
+Check("and no badge", cardRows[1].icons[1].badge.shown, false)
+Check("nothing after the plan: what it takes off is not drawn", cardRows[1].icons[3].shown, false)
+Check("its tooltip names what it takes the place of", cardRows[1].icons[1].hint,
+  "Click: put it on in place of " .. ns.ItemName(EMBLEM) .. " (out of combat).")
+Check("the second, the other", cardRows[1].icons[2].hint,
+  "Click: put it on in place of " .. ns.ItemName(PLAIN) .. " (out of combat).")
+Check("the icons left to right", cardRows[1].icons[2].point[3] > cardRows[1].icons[1].point[3], true)
+Check("the card is as wide as what is in it", card().width, #"Bandalar, Summit Guardian" * 6 + 16)
 cardRows[1].icons[1].scripts.OnClick(cardRows[1].icons[1])
 Check("a click on one to put on: in the place of the first to take off", equipped and equipped[1] == RUNE
   and equipped[2], 13)
 equipped = nil
-cardRows[1].icons[3].scripts.OnClick(cardRows[1].icons[3])
-Check("a click on one to take off does nothing", equipped, nil)
-Check("what is left to do, on the boss's line", cardRows[1].todo.text:find("2 to equip", 1, true) ~= nil, true)
+game.worn[13] = RUNE
+Fire("PLAYER_EQUIPMENT_CHANGED")
+Check("worn: no edge", cardRows[1].icons[1].itemID == RUNE and cardRows[1].icons[1].todo.shown, false)
+game.worn[13] = EMBLEM
+Fire("PLAYER_EQUIPMENT_CHANGED")
 -- A consumable you carry, used with a click on the card, out of combat: a secure button laid over its icon.
 local bandalar = Boss(hyjal, "Bandalar, Summit Guardian")
 table.insert(game.bags, MIGHT)
@@ -1117,19 +1251,33 @@ Check("Bandalar dead: a row for each wing's first boss", CardRows(), 3)
 Check("the second, Ancient of Decay", cardRows[2].name.text, "Ancient of Decay")
 ns.Mine("use")[3344] = { STONE } -- a consumable chosen for Ancient of Decay
 ns.Refresh()
-Check("the boss after it: its consumable last, at the right edge", cardRows[2].icons[1].itemID, STONE)
-Check("with the count you carry", cardRows[2].icons[1].count.text, "1")
-Check("a kind only a spell potion of yours is for: grey for physical damage", cardRows[2].info.text:find(ns.Hex(ns.DIM, "Elemental"), 1, true) ~= nil, true)
+local function IconOf(row, itemID)
+  for slot, icon in ipairs(row.icons) do if icon.shown and icon.itemID == itemID then return icon, slot end end
+end
+local stone, last = IconOf(cardRows[2], STONE)
+Check("its consumable last, at the right edge", stone ~= nil and not cardRows[2].icons[last + 1].shown and stone.point[3], -2)
+Check("with the count you carry", stone.count.text, "1")
+Check("small icons", stone.width, 20)
+Check("one line each: no kinds", cardRows[2].info.shown, false)
+local over = false
+for _, user in ipairs(ns.CardUsers()) do over = over or (user.shown and user.icon == stone) end
+Check("a use button over it too", over, true)
 ns.Mine("use")[3344] = nil
 ns.Refresh()
-Check("physical damage: no spell-damage potion on the card", cardRows[2].icons[1].itemID ~= PURGE, true)
+Check("physical damage: no spell-damage potion on the card", IconOf(cardRows[2], PURGE), nil)
+Go("Hyjal Summit", "Verdant Labyrinth", "Hyjal Summit", 2981)
+Check("in its wing: alone, with its kind. Only a spell potion of yours is for it: grey for physical damage",
+  cardRows[1].info.shown and cardRows[1].info.text:find(ns.Hex(ns.DIM, "Elemental"), 1, true) ~= nil, true)
+Check("big icons", cardRows[1].icons[1].width, 26)
+Go("Hyjal Summit", "", "Hyjal Summit", 2981)
 -- A buff that comes or goes shows at once.
 ns.Mine("use")[3344] = { STONE }
+ns.Refresh()
 game.weaponEnchant = 2684
 Fire("UNIT_AURA", "target")
-Check("another's buffs change nothing", cardRows[2].icons[1].stateName, "bags")
+Check("another's buffs change nothing", IconOf(cardRows[2], STONE).stateName, "bags")
 Fire("UNIT_INVENTORY_CHANGED", "player")
-Check("your weapon's do", cardRows[2].icons[1].stateName, "applied")
+Check("your weapon's do", IconOf(cardRows[2], STONE).stateName, "applied")
 game.weaponEnchant = nil
 ns.Mine("use")[3344] = nil
 game.lock[bandalar.id] = nil
@@ -1162,6 +1310,7 @@ BiomeTrinketsDB.hud.locked = false
 ns.Refresh()
 Check("unlocked: shown outside a raid, to be moved", card().shown, true)
 Check("and takes the mouse", card().mouse, true)
+Check("its title says how", card().title.text, "Drag me, then Lock in /biome")
 card().scripts.OnDragStop(card())
 Check("its new place is kept", BiomeTrinketsDB.hud.point[3], 40)
 ns.ResetCard()
@@ -1365,8 +1514,15 @@ Fire("BAG_UPDATE_DELAYED")
 Check("carrying nothing that fits: the list says so", Line("empty").empty.text, "Nothing you carry has a bonus for this boss.")
 game.bags, game.worn[13] = carried, RUNE
 Fire("BAG_UPDATE_DELAYED")
-Check("no consumable fits a dragon: the list says so", Line("empty") ~= nil
+local flaskLines = ns.PLACE_CONSUMABLES
+Check("no consumable against a dragon, but a flask of the raid's", Line("use", ACCURACY).slot.text, "Flask")
+Check("with why it fits", Line("use", ACCURACY).why.text:find("Hyjal Summit", 1, true) ~= nil, true)
+ns.PLACE_CONSUMABLES = {}
+ns.Refresh()
+Check("no consumable fits: the list says so", Line("empty") ~= nil
   and Line("empty").empty.text == "No consumable has a bonus against Dragonkin.", true)
+ns.PLACE_CONSUMABLES = flaskLines
+ns.Refresh()
 -- An Undead boss: its consumables, with how many you carry.
 ns.Select(gharalis.id)
 Check("a boss chosen in the list is shown", window.detail.name.text, "Gharalis the Abyssal")
@@ -1384,6 +1540,7 @@ Check("a click puts it in the plan", ns.Plan(gharalis, 2981).use[2].id, MIGHT)
 local mightIcon
 for _, icon in ipairs(planIcons) do if icon.shown and icon.itemID == MIGHT then mightIcon = icon end end
 Check("the plan shows it, as one you do not have", mightIcon and mightIcon.stateName, "missing")
+Check("in the window with a badge", mightIcon.badge.shown, true)
 ns.ResetPlan(gharalis.id)
 -- What fits that you lack: for your class and level, or everything.
 Check("what you lack is listed", Data("wish", 19812) ~= nil, true)
@@ -1409,34 +1566,73 @@ Click("The Barrow Deeps")
 Check("a raid's tab shows that raid", ns.preview, 3052)
 Check("its nine bosses", Shown(bossRows), 10)
 Check("from its next boss", window.detail.name.text, "Chillhowl")
-Check("pulled before: its subzone's biomes", tags[3].label.text, "Snowy")
-ns.Select(3488) -- Umbrinoth, never pulled
+Check("its subzone's biomes", tags[3].label.text, "Snowy")
+ns.Select(3488)
+Check("Umbrinoth waits for Sonya", window.detail.status.text, ns.Hex(ns.DIM, "After Sonya Darkhallow"))
+local sonya = Boss(barrow, "Sonya Darkhallow")
+local sonyaArea = sonya.area
+sonya.area = nil -- as in a raid still to be mapped
+ns.Select(3490)
 Check("its subzone not known yet: a tag says so", tags[3].label.text, "?")
 Check("and its heading", window.detail.where.text, "Subzone unknown until its first pull  \194\183  The Barrow Deeps")
 Check("waiting for others: its heading says for whom", window.detail.status.text, ns.Hex(ns.DIM, "After 5 bosses"))
+sonya.area = sonyaArea
 game.names[DEMONIC] = "Potion of Demon Slaying"
 ns.Select(3485) -- Ravus and Darlissa: Demons, nothing of yours fits
-Check("an empty plan says what to get", window.plan.empty.text, "Nothing you have helps here. Get Potion of Demon Slaying.")
+Check("an empty plan says what to get", window.plan.empty.text, "Nothing you have helps here. Get Potion of Demon Slaying or Hyjal flask.")
 Check("and not how it is chosen", window.plan.mode.shown, false)
 -- The preview: the card for the raid in view, outside raids; and a boss's fight.
 Check("no preview: no card outside a raid", card().shown, false)
-ns.Mine("use")[3491] = { STONE } -- Chillhowl, first on the card: a stone you carry
+ns.Mine("use")[3491] = { STONE } -- Chillhowl: a stone you carry
+ns.Select(3491)
 local previewChip = Click("Preview")
 Check("the preview shows the card", card().shown, true)
-Check("with the stone", select(2, ns.Card())[1].icons[1].itemID, STONE)
+Check("at the boss chosen", cardRows[1].name.text, "Chillhowl")
+Check("with the stone", IconOf(cardRows[1], STONE) ~= nil, true)
 local anyUser = false
 for _, user in ipairs(ns.CardUsers()) do anyUser = anyUser or user.shown end
 Check("but nothing to click to use: it is not a raid", anyUser, false)
 ns.Mine("use")[3491] = nil
 ns.Refresh()
-Check("for the raid in view", card().title.text, "The Barrow Deeps  \194\183  next  \194\183  preview")
+Check("it says it is a preview", card().title.text, "Preview")
+Check("where Chillhowl is fought: Amethrax with it", CardRows(), 2)
 Check("the chip is lit", previewChip.label.text == "Preview" and Visible(previewChip), true)
 bossRows[3].scripts.OnClick(bossRows[3])
 Check("a click on a boss shows it", window.detail.name.text, "Elder Tangleclaw")
+Check("the preview follows: that boss alone", CardRows() == 1 and cardRows[1].name.text, "Elder Tangleclaw")
+Click("Outside its wing")
+Check("before you walk there: the five in front of the door", CardRows(), 5)
+Click("Outside its wing")
+Check("and back at the boss", CardRows(), 1)
+-- Any boss, also with the whole raid dead on the lock.
+for _, boss in ipairs(barrow) do game.lock[boss.id] = true end
+ns.Select(3488)
+ns.Refresh()
+Check("a cleared raid: Umbrinoth previewed all the same", CardRows() == 1 and cardRows[1].name.text, "Umbrinoth")
+Click("Show as in combat")
+Check("his fight too", card().alpha == 0.35 and cardRows[1].name.text, "Umbrinoth")
+Click("Show as in combat")
+Click("Outside its wing")
+Check("outside: Sonya and all before her dead, the other two behind the door still there", Names(ns.Upcoming(3052, ns.Checkpoint())),
+  "Del'lynar Songwood, Torment of the Sayaad, Umbrinoth")
+Click("Outside its wing")
+ns.Select(3491)
+Click("Show as in combat")
+Check("Chillhowl's fight: without Amethrax, who is near", CardRows(), 1)
+Click("Show as in combat")
+ns.Select(3490)
+Click("Outside its wing")
+Check("outside Sonya's: the three behind the door", CardRows(), 3)
+ns.Select(ns.RAID_ROW)
+ns.Refresh()
+Check("the whole raid chosen: its start", CardRows() == 5 and cardRows[1].name.text, "Chillhowl")
+Check("the list still tells the lock", bossRows[2].sub.text, ns.Hex(ns.DIM, "Defeated"))
+for _, boss in ipairs(barrow) do game.lock[boss.id] = nil end
+ns.Select(3486)
+Click("Outside its wing")
 Click("Show as in combat")
 Check("its fight: that boss alone on the card", CardRows(), 1)
 Check("named on the card", select(2, ns.Card())[1].name.text, "Elder Tangleclaw")
-Check("and on the card's title", card().title.text, "The Barrow Deeps  \194\183  fighting  \194\183  preview")
 Check("as in combat: faded", card().alpha, 0.35)
 Check("the list says it is fought", bossRows[3].sub.text:find("Fighting", 1, true) ~= nil, true)
 Check("and not that another is next", bossRows[2].sub.text:find("Next", 1, true), nil)
@@ -1445,7 +1641,7 @@ ns.Refresh()
 Check("set to hide: hidden in the fight", card().shown, false)
 BiomeTrinketsDB.hud.mode = "fade"
 Click("Show as in combat")
-Check("again: the fight ends", CardRows(), 3)
+Check("again: the fight ends", bossRows[3].sub.text:find("Fighting", 1, true), nil)
 Check("out of combat again", card().alpha, 1)
 Click("Move")
 Check("the card can be moved", BiomeTrinketsDB.hud.locked, false)
@@ -1496,12 +1692,12 @@ Check("what you have something for first", tags[1].label.text:find("Forest", 1, 
 Check("what to bring", Data("head").text, "Gear your plans use")
 Check("armour sets among what would help", Data("set") ~= nil, true)
 Go("Hyjal Summit", "", "Hyjal Summit", 2981)
-Check("in a raid the card is the raid's, not the preview", card().title.text, "Hyjal Summit  \194\183  next")
+Check("in a raid the card is the raid's, not the preview", card().title.text == "" and cardRows[1].name.text, "Nythus the Dreambound")
 Go("Mount Hyjal")
 BiomeTrinkets_OnAddonCompartmentClick()
 Check("the addon list's button toggles it", window.shown, false)
 Check("closing the window ends the preview", card().shown, false)
-Check("and its fight", ns.previewFight, nil)
+Check("and its fight", ns.previewFight, false)
 
 -------------------------------------------------------------------------------
 -- /biome where

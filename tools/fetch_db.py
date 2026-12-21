@@ -9,9 +9,9 @@ import sys
 import urllib.request
 from pathlib import Path
 
-BUILD = "1.60.1.71427"
+BUILD = "1.60.1.71542"
 TABLES = ["AreaGroupMember", "AreaTable", "Criteria", "CriteriaTree", "CreatureType", "DungeonEncounter", "Item", "Map", "ItemEffect", "ItemSet", "ItemSetSpell", "ItemSparse",
-          "ItemXItemEffect", "Spell", "SpellCastingRequirements", "SpellEffect", "SpellName"]
+          "ItemXItemEffect", "Spell", "SpellCastingRequirements", "SpellEffect", "SpellName", "WMOAreaTable"]
 
 
 def main() -> int:

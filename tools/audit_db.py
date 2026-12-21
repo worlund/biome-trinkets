@@ -15,7 +15,7 @@ from pathlib import Path
 
 from lupa import lua51
 
-from gamedata import BIOME_GROUPS, GameData
+from gamedata import BIOME_GROUPS, LEFT_OUT, GameData
 
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "addon" / "BiomeTrinkets"
@@ -52,6 +52,14 @@ for _, source in ipairs(game.sources) do assert(loadstring(source[2], "@" .. sou
 for _, frame in ipairs(frames) do
   if frame.scripts.OnEvent then frame.scripts.OnEvent(frame, "ADDON_LOADED", "BiomeTrinkets") end
 end
+local listed = {}
+for _, items in ipairs({ ns.BIOME_ITEMS, ns.PLACE_ITEMS, ns.KIND_ITEMS, ns.KNOWN_KIND_ITEMS or {}, ns.KIND_CONSUMABLES or {},
+  ns.PLACE_CONSUMABLES or {} }) do
+  for itemID in pairs(items) do listed[#listed + 1] = itemID end
+end
+for _, set in ipairs(ns.SETS) do
+  for _, itemID in ipairs(set.pieces) do listed[#listed + 1] = itemID end
+end
 local function list(set) local out = {} ; for value in pairs(set or {}) do out[#out + 1] = value end ; table.sort(out) ; return table.concat(out, ",") end
 return {
   item = function(itemID)
@@ -60,7 +68,7 @@ return {
   end,
   place = function(name) return list(ns.PlaceBiomes(name)) end,
   biome_places = ns.BIOME_PLACES, place_items = ns.PLACE_ITEMS, sets = ns.SETS, kind_words = ns.KIND_WORDS,
-  raids = ns.RAIDS, kind_names = ns.KIND_NAMES,
+  listed = listed, raids = ns.RAIDS, kind_names = ns.KIND_NAMES,
 }
 """
 
@@ -71,7 +79,7 @@ def load_addon(game, lua, files=("Data.lua", "Areas.lua", "BiomeTrinkets.lua")):
     bridge = lua.table_from({
         "sources": sources,
         "area": lambda area_id: game.areas.get(area_id),
-        "lines": lambda item_id: lua.table_from(game.tooltip_lines(item_id)) if item_id in game.item_spells else None,
+        "lines": lambda item_id: lua.table_from(game.tooltip_lines(item_id)) if item_id in game.item_spells or item_id in game.item_stats else None,
     })
     return lua.eval("function(src, game) return assert(loadstring(src, '@harness'))(game) end")(HARNESS, bridge)
 
@@ -135,7 +143,7 @@ def main() -> int:
     mine = {int(i) for i in addon.place_items}
     bonus = re.compile(r"speed|damage taken|increases|reduces", re.I)
     for item_id in sorted(game.item_spells):
-        if not game.equippable(item_id) or item_id < 240000 and item_id > 200000:  # 2xxxxx: another game mode's items
+        if not game.equippable(item_id) or not game.obtainable(item_id):
             continue
         groups = game.other_groups(game.item_spells[item_id])
         texts = " ".join(game.text(s) for s in game.item_spells[item_id])
@@ -159,15 +167,27 @@ def main() -> int:
             if game.biomes_by_group([spell_id]) or text_rule.search(text) or kind_rule.search(text) \
                     or re.search(r"\b(speed|damage)\b[^.]*\bin (the )?[A-Z]", text):
                 name = game.sets[set_id]["Name_lang"]
-                status = "ok     " if name in mine else "NOT LISTED"
-                if verbose or name not in mine:
+                gone = [p for p in game.set_pieces(set_id) if not game.obtainable(p)]
+                status = "ok     " if name in mine else "left out: pieces nobody can have" if gone else "NOT LISTED"
+                if verbose or name not in mine and not gone:
                     print(f"  {status} set {set_id} {name} ({threshold}): {text[:170]}")
+
+    # --- items nobody can have --------------------------------------------------------
+    print("\n== listed items that are not in this version of the game (ItemSent.csv, LEFT_OUT in gamedata.py)")
+    if not game.sent_rows:
+        print("  no ItemSent.csv: run sent_items.py")
+    listed = {int(i) for i in addon.listed.values()}
+    for item_id in sorted(listed):
+        if not game.obtainable(item_id):
+            problems += 1
+            print(f"  PROBLEM {game.label(item_id)}: {LEFT_OUT.get(item_id, 'the server refuses it')}")
+    print(f"  {len(listed)} listed items, {sum(i in game.item_names for i in listed)} with a name")
 
     # --- creature kinds --------------------------------------------------------------
     print("\n== items whose text names a kind of creature")
     broad = re.compile(r"\b(against|fighting|versus|vs\.?|attacking|slaying|damage to|done to|as much)\b[^.]*?\b([A-Z][a-z]+(?:-[a-z]+)?)\b")
     recognised, unknown = 0, {}
-    for item_id in sorted(game.item_spells):
+    for item_id in game.bonus_items():
         if not game.equippable(item_id):
             continue
         got = [k for k in addon.item(item_id)[1].split(",") if k]
@@ -175,7 +195,7 @@ def main() -> int:
             recognised += 1
             if verbose:
                 print(f"  {','.join(got):22s} {game.label(item_id)}")
-        for spell_id in game.item_spells[item_id]:
+        for spell_id in game.item_spells.get(item_id, []):
             for sentence in re.split(r"(?<!vs)\.", game.text(spell_id)):
                 if re.search(r"\b(against|fighting|versus|vs|attacking|slaying|damage to|done to|as much)\b", sentence, re.I):
                     for word in re.findall(r"\b[A-Z][a-z]+(?:-[a-z]+)?\b", sentence[1:]):
@@ -194,8 +214,18 @@ def main() -> int:
     killed = set()
     if (game.folder / "Criteria.csv").exists():
         killed = {int(r["Asset"]) for r in game.rows("Criteria") if r["Type"] == "0"}  # "kill this creature"
+    rooms = {}  # a room's name -> the areas it lies in, by the buildings' own table
+    if (game.folder / "WMOAreaTable.csv").exists():
+        for r in game.rows("WMOAreaTable"):
+            rooms.setdefault(r["AreaName_lang"], set()).add(int(r["AreaTableID"]))
     for map_id, raid in sorted(addon.raids.items()):
         map_id = int(map_id)
+        for room, area in (raid.rooms or {}).items():
+            # The table may give the raid's own area for a room of a wing (The Undergrove's): no contradiction.
+            inside = rooms.get(room, set()) - {0, int(raid.area)}
+            if rooms and (room not in rooms or inside and inside != {int(area)}):
+                problems += 1
+                print(f"  PROBLEM {raid.name}: room {room} is listed in area {area}, the table has {sorted(rooms.get(room, []))}")
         listed = set()
         for boss in raid.bosses.values():
             enc = encounters.get(int(boss.id))

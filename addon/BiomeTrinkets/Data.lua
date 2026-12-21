@@ -3,7 +3,7 @@
 -- The game has no function that names the biome you are in, but its data
 -- tables hold the list of areas for each biome, and say which items need
 -- which list. Everything here was checked against the tables of build
--- 1.60.1.71427 on 2026-12-16 (tools/audit_db.py does that again).
+-- 1.60.1.71542 on 2026-12-21 (tools/audit_db.py does that again).
 --   * Areas.lua (generated) has the same area lists by ID, which the client
 --     names in its own language. The English names below are what is used
 --     when the client cannot name an ID.
@@ -101,16 +101,14 @@ ns.PLACE_ALIASES = {
   ["Stormwind Stockade"] = "The Stockade",
 }
 
--- Items that are stronger, or only work, in a biome: item ID -> biomes. Names
--- marked (s) are the name of the item's spell: the tables of this build do
--- not have the item's own.
+-- Items that are stronger, or only work, in a biome: item ID -> biomes.
 ns.BIOME_ITEMS = {
   -- Forest and Grassland
   [287043] = { "forest" }, -- Predaceous Band (ring)
   [279891] = { "forest" }, -- Guidance of Ursoc (back)
   [279892] = { "forest" }, -- Wisdom of Ursol (back)
-  [278211] = { "forest" }, -- Grovewalker (s) (feet)
-  [278480] = { "forest" }, -- Foreststalker (s) (feet)
+  [278211] = { "forest" }, -- Grovewalker Treads (feet)
+  [278480] = { "forest" }, -- Foreststalker Treads (feet)
   [18470] = { "forest" },  -- Royal Seal of Eldre'Thalas (Druid)
   [19120] = { "forest" },  -- Rune of the Guard Captain
   [270275] = { "forest" }, -- Cleansed Vilebranch Medallion
@@ -126,16 +124,16 @@ ns.BIOME_ITEMS = {
   [272062] = { "forest" }, [272060] = { "forest" }, -- Relentless Raider's Seal
   -- Marsh and Swamp
   [12930] = { "marsh" },   -- Briarwood Reed
-  [278250] = { "marsh" },  -- Sporebloom (s) (wrist)
+  [278250] = { "marsh" },  -- Sporebloom Bracers (wrist)
   [286982] = { "marsh" },  -- Unearthed Barrier (shield)
   -- Wasteland, Haunted
   [277950] = { "wasteland" },           -- Wastewanderer Rations
-  [278253] = { "wasteland" },           -- Fallen Grove Walker (s) (feet)
+  [278253] = { "wasteland" },           -- Fallen Grove Sabatons (feet)
   [11302] = { "wasteland", "haunted" }, -- Uther's Strength
   [20512] = { "wasteland", "haunted" }, -- Sanctified Orb (Paladin)
   [18472] = { "haunted" },              -- Royal Seal of Eldre'Thalas (Paladin)
-  [278433] = { "haunted" },             -- Loop of Lingering Echoes (s) (ring)
-  [278450] = { "haunted" },             -- Phantomspeaker Mask (s) (head)
+  [278433] = { "haunted" },             -- Loop of Lingering Echoes (ring)
+  [278450] = { "haunted" },             -- Phantomspeaker Mask (head)
   -- Desert
   [274648] = { "desert" }, -- The Desert Rose
   [277844] = { "desert" }, -- Mirage Mirror
@@ -143,23 +141,21 @@ ns.BIOME_ITEMS = {
   -- Snowy
   [249469] = { "snowy" },  -- Frozen Heart of the Mountain
   [274760] = { "snowy" },  -- Everlook Delivery Bot
-  [278223] = { "snowy" },  -- Fang of the Forlorn (s) (main hand)
-  [278224] = { "snowy" },  -- Yjn'raathma, Sword of the Still Wind (s) (one-hand)
-  [278316] = { "snowy" },  -- Froststrider (s) (feet)
-  [278611] = { "snowy" },  -- Bitter Cold (s) (legs)
-  [278656] = { "snowy" },  -- Snowrunners (s) (feet)
+  [278223] = { "snowy" },  -- Fang of the Forlorn (main hand)
+  [278224] = { "snowy" },  -- Yjn'raathma, Sword of the Still Wind (one-hand)
+  [278316] = { "snowy" },  -- Froststride Sabatons (feet)
+  [278611] = { "snowy" },  -- Legguards of Bitter Cold (legs)
+  [278656] = { "snowy" },  -- Snowrunners (feet)
   -- Mountainous
   [11819] = { "mountain" },  -- Second Wind
-  [227967] = { "mountain" }, -- Second Wind (its other item ID)
-  [278268] = { "mountain" }, -- Living Granite (s) (waist)
-  [278915] = { "mountain" }, -- Pauldrons of Shattered Summits (s) (shoulder)
-  [278920] = { "mountain" }, -- Talusguard (s) (legs)
+  [278268] = { "mountain" }, -- Girdle of Living Granite (waist)
+  [278915] = { "mountain" }, -- Pauldrons of Shattered Summits (shoulder)
+  [278920] = { "mountain" }, -- Talusguard Legplates (legs)
   -- Cavernous or Underground
   [18469] = { "cavern" },  -- Royal Seal of Eldre'Thalas (Priest)
   -- Stronghold or City
   [279863] = { "city" },   -- Black Horn Necklace (neck)
   [19287] = { "city" },    -- Darkmoon Card: Heroism
-  [20147] = { "city" },    -- Heroism (s): Darkmoon Card: Heroism's other item ID
   [13966] = { "city" },    -- Mark of Tyranny
   [14557] = { "city" },    -- The Lion Horn of Stormwind
   [274386] = { "city" },   -- Toy Soldier
@@ -177,12 +173,8 @@ ns.PLACE_ITEMS = {
   [6693] = { "The Barrens", "Thousand Needles", "Razorfen Kraul", "Razorfen Downs" },           -- Agamaggan's Clutch
   [285089] = { "Dustwallow Marsh", "Swamp of Sorrows" },                                        -- Swamp Roamer's Band
   [281598] = { "Mount Hyjal" },                                                                 -- Rusthowl's Worn Collar
-  [273820] = { "Duskwood" },                                                                    -- Nightskulker (s) (ring)
-  [279851] = { "Stranglethorn Vale", "Riverglades" },                                           -- Krol'dok Speed (s) (chest)
-  [279861] = { "Stranglethorn Vale", "Riverglades" },                                           -- Krol'dok Speed (s) (feet)
-  [279862] = { "Stranglethorn Vale", "Riverglades" },                                           -- Krol'dok Speed (s) (legs)
-  [279929] = { "Stranglethorn Vale", "Riverglades" },                                           -- Krol'dok Speed (s) (head)
-  [284266] = { "Winterspring" },                                                                -- Mount Speed (s) (hands)
+  [273820] = { "Duskwood" },                                                                    -- Nightskulker Ring (ring)
+  [284266] = { "Winterspring" },                                                                -- Wintersaber Hide Lined Gloves (hands)
   [18706] = { "Battle Ring", "The Maul" },                                                      -- Arena Master
   [19024] = { "Battle Ring", "The Maul" },                                                      -- Arena Grand Master
 }
@@ -280,10 +272,6 @@ ns.SETS = {
     kinds = { "undead" } },
   { name = "Scale of the Gods", need = 2, pieces = { 278476, 17064 }, kinds = { "dragonkin" } },
   { name = "Spirit of Eskhandar", need = 2, pieces = { 18203, 18202, 18204, 18205 }, kinds = { "humanoid" } },
-  { name = "Battlegear of Undead Slaying", need = 3, pieces = { 23090, 23087, 23078 }, kinds = { "undead" } },
-  { name = "Undead Slayer's Armor", need = 3, pieces = { 23081, 23089, 23093 }, kinds = { "undead" } },
-  { name = "Garb of the Undead Slayer", need = 3, pieces = { 23088, 23082, 23092 }, kinds = { "undead" } },
-  { name = "Regalia of Undead Cleansing", need = 3, pieces = { 23091, 23084, 23085 }, kinds = { "undead" } },
   { name = "Rider of the Plaguelands", need = 2, pieces = { 284102, 284101, 284100 },
     places = { "Eastern Plaguelands", "Western Plaguelands" } },
   { name = "Manaflare Regalia", need = 4, pieces = { 280455, 280454, 280450, 280451, 280453, 280452 },
@@ -319,6 +307,7 @@ ns.SETS = {
 --   area: the subzone the fight is in, whose biomes count with the raid's own; nil where not known (the
 --     addon then learns it at the pull). after: bosses that must be dead first. The list is in the order
 --     the bosses are met.
+--   rooms: names the client shows inside a subzone (WMOAreaTable), and that subzone.
 -------------------------------------------------------------------------------
 local BEAST, DEMON, DRAGON, ELEMENTAL, GIANT = "beast", "demon", "dragonkin", "elemental", "giant"
 local HUMANOID, UNDEAD = "humanoid", "undead"
@@ -326,7 +315,10 @@ local HUMANOID, UNDEAD = "humanoid", "undead"
 -- Area IDs (AreaTable).
 local ONYXIAS_LAIR = 2159
 local HYJAL_SUMMIT, SOUTHERN_PEAKS, VERDANT_LABYRINTH, THE_UNDERGROVE = 16597, 16587, 16590, 16805
+local DREAMBOUND_PINNACLE = 17845
 local BARROW_DEEPS = 16871
+local SHIMMERING_CAVERN, VORDANAR_PRISON, VAULT_OF_CHAINS = 17179, 17181, 17182
+local SEAT_OF_THE_RAVEN, FUNGI_FOREST, SILKEN_HOLLOW, LAIR_OF_THE_SEER = 17184, 17185, 17187, 17188
 
 local HYJAL_WINGS = { 3338, 3345, 3346, 3344, 3339, 3340, 3341, 3342, 3343 }
 local BARROW_OPEN = { 3491, 3486, 3489, 3483, 3484 }
@@ -337,7 +329,10 @@ ns.RAIDS = {
   } },
   -- Bandalar first. Then three wings, in any order: north (The Undergrove), east (Verdant Labyrinth),
   -- south (Southern Peaks). Then the last three, one after the other, in the Rootspire (no area of its own).
-  [2981] = { name = "Hyjal Summit", area = HYJAL_SUMMIT, bosses = {
+  [2981] = { name = "Hyjal Summit", area = HYJAL_SUMMIT, rooms = {
+    ["The Sunken Monolith"] = THE_UNDERGROVE, ["Burial Chamber"] = THE_UNDERGROVE, ["Hyjal Caverns"] = THE_UNDERGROVE,
+    ["Pinnacle of the Dream"] = DREAMBOUND_PINNACLE,
+  }, bosses = {
     { id = 3337, name = "Bandalar, Summit Guardian", npcs = { 249790 }, kinds = { HUMANOID }, area = HYJAL_SUMMIT },
     { id = 3338, name = "Old Gloomlurker", npcs = { 250070 }, kinds = { ELEMENTAL }, area = THE_UNDERGROVE,
       after = { 3337 } },
@@ -361,22 +356,29 @@ ns.RAIDS = {
       area = HYJAL_SUMMIT, after = HYJAL_WINGS },
     { id = 3348, name = "Nythus the Dreambound", npcs = { 250078 }, kinds = { DRAGON }, area = HYJAL_SUMMIT,
       after = { 3347 } },
-    { id = 3349, name = "The Wild King", npcs = { 250079 }, kinds = { HUMANOID }, area = HYJAL_SUMMIT,
+    { id = 3349, name = "The Wild King", npcs = { 250079 }, kinds = { HUMANOID }, area = DREAMBOUND_PINNACLE,
       after = { 3348 } },
   } },
   -- Three entrances (Mount Hyjal, Winterspring, Blackmaw Hold), each reaching the first five, in any order.
   -- The rest are behind a door that the Brooch of the Wardens opens, forged from fragments the five drop.
-  [3052] = { name = "The Barrow Deeps", area = BARROW_DEEPS, bosses = {
-    { id = 3491, name = "Chillhowl", npcs = { 259867 }, kinds = { BEAST } },
-    { id = 3486, name = "Elder Tangleclaw", npcs = { 259904 }, kinds = { HUMANOID } },
-    { id = 3489, name = "Khalith the Dreadspinner", npcs = { 259902 }, kinds = { BEAST } },
-    { id = 3483, name = "Well of Sorrow", npcs = { 259866 }, kinds = { ELEMENTAL } },
-    { id = 3484, name = "Amethrax", npcs = { 259907 }, kinds = { GIANT } },
-    { id = 3487, name = "Del'lynar Songwood", npcs = { 259911 }, kinds = { HUMANOID }, after = BARROW_OPEN },
+  -- Umbrinoth last: Sonya Darkhallow, killed and then resurrected, opens the way.
+  [3052] = { name = "The Barrow Deeps", area = BARROW_DEEPS, rooms = {
+    ["Prison of Desire"] = VORDANAR_PRISON, ["Enfeeblement Chamber"] = VORDANAR_PRISON,
+    ["Vor'danaar Prison"] = VORDANAR_PRISON, -- the client spells it both ways
+  }, bosses = {
+    { id = 3491, name = "Chillhowl", npcs = { 259867 }, kinds = { BEAST }, area = SHIMMERING_CAVERN },
+    { id = 3486, name = "Elder Tangleclaw", npcs = { 259904 }, kinds = { HUMANOID }, area = LAIR_OF_THE_SEER },
+    { id = 3489, name = "Khalith the Dreadspinner", npcs = { 259902 }, kinds = { BEAST }, area = SILKEN_HOLLOW },
+    { id = 3483, name = "Well of Sorrow", npcs = { 259866 }, kinds = { ELEMENTAL }, area = FUNGI_FOREST },
+    { id = 3484, name = "Amethrax", npcs = { 259907 }, kinds = { GIANT }, area = SHIMMERING_CAVERN },
+    { id = 3487, name = "Del'lynar Songwood", npcs = { 259911 }, kinds = { HUMANOID },
+      area = VORDANAR_PRISON, after = BARROW_OPEN },
     { id = 3485, name = "Torment of the Sayaad", shown = "Ravus and Darlissa", npcs = { 259905, 259906 },
-      kinds = { DEMON }, after = BARROW_OPEN },
-    { id = 3490, name = "Sonya Darkhallow", npcs = { 259912 }, kinds = { HUMANOID }, after = BARROW_OPEN },
-    { id = 3488, name = "Umbrinoth", npcs = { 259913 }, kinds = { DEMON }, after = BARROW_OPEN },
+      kinds = { DEMON }, area = VORDANAR_PRISON, after = BARROW_OPEN },
+    { id = 3490, name = "Sonya Darkhallow", npcs = { 259912 }, kinds = { HUMANOID },
+      area = SEAT_OF_THE_RAVEN, after = BARROW_OPEN },
+    { id = 3488, name = "Umbrinoth", npcs = { 259913 }, kinds = { DEMON }, area = VAULT_OF_CHAINS,
+      after = { 3490 } },
   } },
 }
 

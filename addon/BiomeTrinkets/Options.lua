@@ -199,6 +199,19 @@ local function ItemLabel(itemID)
   return name, ns.QUALITY[quality or 1] or ns.QUALITY[1]
 end
 
+-- The consumables of a list that you have none of, by name. The flasks as one: only one can be on you.
+local function Lacking(list)
+  local names, flask = {}, false
+  for _, item in ipairs(list) do
+    if not item.permanent and item.state == "missing" then
+      if not item.flask then names[#names + 1] = (ItemLabel(item.id)) end
+      flask = flask or item.flask
+    end
+  end
+  if flask then names[#names + 1] = "Hyjal flask" end
+  return names
+end
+
 local GEAR_STATE = { worn = { "worn", "GREEN" }, bags = { "in bags", "AMBER" }, bank = { "in bank", "RED" },
   missing = { "not owned", "RED" } }
 local function GearState(state)
@@ -215,9 +228,9 @@ end
 -------------------------------------------------------------------------------
 -- What is shown
 -------------------------------------------------------------------------------
--- The next boss, as the card has it (the fight previewed counts as the one under way).
+-- The next boss, by the raid lock (and in the raid by where you are).
 local function NextBoss(mapID)
-  local first = ns.Upcoming(mapID, not ns.Raid() and ns.previewing and ns.previewFight or nil)[1]
+  local first = ns.Upcoming(mapID)[1]
   return first and first.boss
 end
 
@@ -228,6 +241,21 @@ local function Selected(mapID)
     if boss.id == id then return boss end
   end
   return NextBoss(mapID) or ns.RAIDS[mapID].bosses[1]
+end
+
+-- The checkpoint the card is previewed (or moved) at, outside raids: the boss chosen in the list next, all before it
+-- dead, whatever the raid lock says. The whole raid chosen: its start. In a raid nil: there the card is the raid's.
+function ns.Checkpoint()
+  if ns.Raid() or not (ns.previewing or not ns.DB().hud.locked) then return nil end
+  local boss = Selected(ns.preview)
+  return { boss = boss and boss.id, outside = ns.previewOutside, fight = ns.previewFight and boss ~= nil }
+end
+
+-- The boss being fought: in the raid, or in the preview.
+local function Fought()
+  local _, engaged = ns.Raid()
+  local at = ns.Checkpoint()
+  return at and at.fight and at.boss or engaged
 end
 
 -- The lines of the lists for a boss: headings, items, and a line where a list is empty.
@@ -249,7 +277,7 @@ local function BossLines(boss, mapID, plan)
   local consumables = ns.ConsumablesFor(boss, ns.DB().window.allClasses)
   out[#out + 1] = { kind = "head", text = "Consumables", count = #consumables }
   for _, item in ipairs(consumables) do
-    out[#out + 1] = { kind = item.permanent and "enchant" or "use", id = item.id, why = "kind", what = item.kind,
+    out[#out + 1] = { kind = item.permanent and "enchant" or "use", id = item.id, why = item.why, what = item.what,
       count = item.count, state = item.state, checked = inUse[item.id] or false }
   end
   if #consumables == 0 then
@@ -356,8 +384,7 @@ end
 
 local function UpdateBosses(mapID, chosenID)
   local list = ns.Bosses(mapID)
-  local nextBoss = NextBoss(mapID)
-  local _, engaged = ns.Raid()
+  local nextBoss, fought = NextBoss(mapID), Fought()
   local dead = 0
   -- The whole raid.
   local top = BossRow(1)
@@ -375,8 +402,8 @@ local function UpdateBosses(mapID, chosenID)
     row.bossID = b.id
     row.name:SetText(b.shown or b.name)
     row.selected:SetShown(b.id == chosenID)
-    local fighting = b.id == engaged or (not ns.Raid() and b.id == ns.previewFight)
-    local isNext = nextBoss and nextBoss.id == b.id
+    local fighting = b.id == fought
+    local isNext = not fought and nextBoss and nextBoss.id == b.id
     local shown = {}
     if entry.dead then
       dead = dead + 1
@@ -674,11 +701,10 @@ end
 local function UpdateHeader(boss, mapID, entry)
   local d = window.detail
   d.name:SetText(boss.shown or boss.name)
-  local _, engaged = ns.Raid()
   local nextBoss = NextBoss(mapID)
   if entry.dead then
     d.status:SetText(ns.Hex(ns.DIM, "Defeated"))
-  elseif boss.id == engaged or (not ns.Raid() and boss.id == ns.previewFight) then
+  elseif boss.id == Fought() then
     d.status:SetText(ns.Hex(ns.RED, "Fighting"))
   elseif nextBoss and nextBoss.id == boss.id then
     d.status:SetText(ns.Hex(ns.GOLD, "Next boss"))
@@ -705,8 +731,11 @@ local function UpdateHeader(boss, mapID, entry)
       .. "addon learns it when the boss is pulled.", gap = #list == #(boss.kinds or {}) and 8 or 0 }
   end
   AddTags(list)
-  d.fight:SetShown(ns.previewing and not ns.Raid() and not entry.dead)
-  d.fight:SetOn(ns.previewFight == boss.id)
+  local previewing = ns.previewing and not ns.Raid()
+  d.fight:SetShown(previewing)
+  d.fight:SetOn(ns.previewFight)
+  d.outside:SetShown(previewing)
+  d.outside:SetOn(ns.previewOutside)
 end
 
 local function UpdatePlan(boss, mapID, plan, wishes)
@@ -758,10 +787,8 @@ local function UpdatePlan(boss, mapID, plan, wishes)
   end
   -- What is left to do, and a consumable for this boss you do not have (the plan only uses those you carry).
   local todo = ns.ToDo(plan)
-  local lacking
-  for _, item in ipairs(ns.ConsumablesFor(boss)) do
-    if not lacking and not item.permanent and item.state == "missing" then lacking = (ItemLabel(item.id)) end
-  end
+  local lacks = Lacking(ns.ConsumablesFor(boss))
+  local lacking = lacks[1]
   p.todo:SetText(todo .. ((lacking and #plan.gear + #plan.use > 0) and ns.Hex(ns.DIM, "  \194\183  no " .. lacking) or ""))
   local empty = #plan.gear + #plan.use == 0
   p.reset:SetShown(#parts > 0)
@@ -776,12 +803,8 @@ local function UpdatePlan(boss, mapID, plan, wishes)
   p.empty:SetWidth(#parts > 0 and (DETAIL_W - 324) or (DETAIL_W - 94))
   if empty then
     -- What would help, as you could get it: a consumable first, then what the lists below hold.
-    local get = {}
-    for _, item in ipairs(ns.ConsumablesFor(boss)) do
-      if not item.permanent and item.state == "missing" then get[#get + 1] = (ItemLabel(item.id)) end
-    end
     local text = #parts > 0 and "Nothing chosen: tick gear or consumables below."
-      or #get > 0 and ("Nothing you have helps here. Get " .. table.concat(get, " or ") .. ".")
+      or #lacks > 0 and ("Nothing you have helps here. Get " .. table.concat(lacks, " or ") .. ".")
       or wishes > 0 and ("Nothing you have helps here. " .. wishes .. " item" .. (wishes == 1 and "" or "s")
       .. " in the game would: see below.") or "Nothing in the game has a bonus for this boss."
     p.empty:SetText(text)
@@ -1026,6 +1049,7 @@ local function Update()
     end)
     AddTags(list)
     d.fight:Hide()
+    d.outside:Hide()
     p:Hide()
     -- What is left to do for the whole raid, where a boss's plan would be: fetch, buy, stock up.
     local bank, missing, short = 0, 0, 0
@@ -1041,9 +1065,7 @@ local function Update()
     if missing > 0 then parts[#parts + 1] = ns.Hex(ns.RED, plural(missing, "planned item", "planned items") .. " missing") end
     if short > 0 then parts[#parts + 1] = ns.Hex(ns.AMBER, plural(short, "consumable", "consumables") .. " short") end
     if #pack.buy > 0 then
-      local names = {}
-      for _, item in ipairs(pack.buy) do names[#names + 1] = (ItemLabel(item.id)) end
-      parts[#parts + 1] = ns.Hex(ns.AMBER, "Get: " .. table.concat(names, ", "))
+      parts[#parts + 1] = ns.Hex(ns.AMBER, "Get: " .. table.concat(Lacking(pack.buy), ", "))
     end
     window.raidSummary:SetText(#parts > 0 and table.concat(parts, ns.Hex(ns.DIM, "  \194\183  "))
       or ns.Hex(ns.GREEN, "All set: what your plans use is with you"))
@@ -1113,7 +1135,7 @@ local function Build()
   window:SetScript("OnDragStop", window.StopMovingOrSizing)
   window:SetScript("OnShow", Update)
   window:SetScript("OnHide", function() -- the preview lasts only as long as the window
-    ns.previewing, ns.previewFight = false, nil
+    ns.previewing, ns.previewFight, ns.previewOutside = false, false, false
     ns.Refresh()
   end)
   UISpecialFrames = UISpecialFrames or {}
@@ -1161,7 +1183,7 @@ local function Build()
   local left = PAD - 6
   for _, mapID in ipairs(RaidOrder()) do
     local tab = Tab(window, ns.RAIDS[mapID].name, function()
-      ns.preview, ns.previewFight = mapID, nil
+      ns.preview, ns.previewFight, ns.previewOutside = mapID, false, false
       selected[mapID], scroll = nil, 0
       ns.Refresh()
     end)
@@ -1195,15 +1217,20 @@ local function Build()
   d.status = Text(d, "GameFontNormal", 150)
   d.status:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, -4)
   d.status:SetJustifyH("RIGHT")
-  d.where = Text(d, "GameFontDisableSmall", DETAIL_W - 140)
+  d.where = Text(d, "GameFontDisableSmall", DETAIL_W - 270) -- clear of the preview's two buttons
   d.where:SetPoint("TOPLEFT", d, "TOPLEFT", 0, -24)
   d.fight = Chip(d, "Show as in combat", function()
-    ns.previewing = true
-    ns.previewFight = ns.previewFight ~= window.bossID and window.bossID or nil
+    ns.previewFight, ns.previewOutside = not ns.previewFight, false
     ns.Refresh()
   end, "The raid card as it looks during this boss's fight, with your combat setting below.")
   d.fight:SetHeight(18)
   d.fight:SetPoint("TOPRIGHT", d, "TOPRIGHT", 0, -22)
+  d.outside = Chip(d, "Outside its wing", function()
+    ns.previewOutside, ns.previewFight = not ns.previewOutside, false
+    ns.Refresh()
+  end, "The raid card before you walk to this boss: every boss that can be pulled at that point of the raid.")
+  d.outside:SetHeight(18)
+  d.outside:SetPoint("RIGHT", d.fight, "LEFT", -4, 0)
 
   -- The plan: what the raid card shows for this boss, and what is left to do.
   local p = CreateFrame("Frame", nil, d, "BackdropTemplate")
@@ -1266,7 +1293,7 @@ local function Build()
     local hud = ns.DB().hud
     hud.off = not hud.off
     ns.Refresh()
-  end, "The card shows in raids, top left: the next bosses and their plans.")
+  end, "The card shows in raids: the bosses you can pull now and their plans.")
   window.cardOn:SetPoint("LEFT", cardLabel, "RIGHT", 10, 0)
   local inFight = Text(window, "GameFontDisableSmall")
   inFight:SetPoint("LEFT", window.cardOn, "RIGHT", 16, 0)
@@ -1290,9 +1317,10 @@ local function Build()
   end, "Unlock the card to drag it; Lock when it is where you want it.")
   window.move:SetPoint("RIGHT", reset, "LEFT", -4, 0)
   window.preview = Chip(window, "Preview", function()
-    ns.previewing, ns.previewFight = not ns.previewing, nil
+    ns.previewing, ns.previewFight, ns.previewOutside = not ns.previewing, false, false
     ns.Refresh()
-  end, "The card for the raid shown here, as it will look in it. Ends when the window closes.")
+  end, "The card as it will look when the boss chosen in the list is next, also one already dead. Click through the "
+    .. "bosses to see each. Ends when the window closes.")
   window.preview:SetPoint("RIGHT", window.move, "LEFT", -4, 0)
   window:Hide()
 end

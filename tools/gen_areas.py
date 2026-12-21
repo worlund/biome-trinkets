@@ -1,18 +1,19 @@
 """Writes addon/BiomeTrinkets/Areas.lua: the game's own area lists by area ID, the areas they lie in, its
-creature-kind items and consumables, and which classes may use a bonus item.
+creature-kind items, consumables, and which classes may use a bonus item.
 
     python tools\\gen_areas.py <folder with the tables>
 
-Run fetch_db.py first. The area IDs are the same in every language; the client turns them into names in its own
+Run fetch_db.py and sent_items.py first. The area IDs are the same in every language; the client turns them into names in its own
 (C_Map.GetAreaInfo), which is what the addon compares the name of where you are with.
 """
+import re
 import sys
 from pathlib import Path
 
 from lupa import lua51
 
 from audit_db import load_addon
-from gamedata import BIOME_GROUPS, GameData
+from gamedata import BIOME_GROUPS, QUEST_CLASSES, GameData
 
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = ROOT / "addon" / "BiomeTrinkets"
@@ -24,6 +25,8 @@ def lua_string(text):
 
 def main() -> int:
     game = GameData(sys.argv[1])
+    if not game.sent_rows:
+        raise SystemExit("no ItemSent.csv in that folder: run sent_items.py first")
     lua = lua51.LuaRuntime(unpack_returned_tuples=True)
     ns = lua.eval("function(src) local ns = {} ; assert(loadstring(src))('BiomeTrinkets', ns) ; return ns end")(
         (ADDON / "Data.lua").read_text(encoding="utf-8"))
@@ -61,15 +64,15 @@ def main() -> int:
             "-- item's text with the addon's own rule (ScanTooltip), so it holds whatever that rule would find in game.",
             "ns.KNOWN_KIND_ITEMS = {"]
     kind_items, kind_ids = 0, set()
-    for item_id in sorted(game.item_spells):
-        if not game.equippable(item_id) or 200000 <= item_id < 249000 or item_id in listed:
-            continue  # 2xxxxx: another game mode's items. Listed by hand: Data.lua has the say.
+    for item_id in game.bonus_items():
+        if not game.equippable(item_id) or not game.obtainable(item_id) or item_id in listed:
+            continue  # listed by hand: Data.lua has the say
         kinds = [k for k in addon.item(item_id)[1].split(",") if k]
         if kinds:
             kind_items += 1
             kind_ids.add(item_id)
             quoted = ", ".join(f'"{k}"' for k in kinds)
-            out.append(f"  [{item_id}] = {{ {quoted} }},")
+            out.append(f"  [{item_id}] = {{ {quoted} }}, -- {game.item_names.get(item_id, '?')}")
     out += ["}", ""]
 
     # Consumables (potions, oils, stones, weapon-enchant scrolls) whose text says they are stronger against a kind:
@@ -79,7 +82,7 @@ def main() -> int:
     consumables, consumable_ids = 0, []
     for item_id in sorted(game.item_spells):
         row = game.items.get(item_id)
-        if game.equippable(item_id) or not row or int(row["ClassID"]) not in (0, 15) or 200000 <= item_id < 249000:
+        if game.equippable(item_id) or not row or int(row["ClassID"]) not in (0, 15) or not game.obtainable(item_id):
             continue
         kinds = [k for k in addon.item(item_id)[1].split(",") if k]
         if kinds:
@@ -89,6 +92,29 @@ def main() -> int:
             out.append(f"  [{item_id}] = {{ {quoted} }}, -- {game.item_names.get(item_id, '?')}")
     out += ["}", ""]
 
+    # Consumables with a bonus in named places, a raid among them: the flasks of Hyjal ("While in Mount Hyjal, Hyjal
+    # Summit, and the Barrow Deeps, you also gain ..."). Written as the IDs of every area with one of the names.
+    def plain(name):
+        return re.sub(r"^the ", "", name.strip().lower())
+    by_name = {}
+    for area_id, name in game.areas.items():
+        by_name.setdefault(plain(name), []).append(area_id)
+    raids = {plain(str(raid.name)) for raid in ns.RAIDS.values()}
+    out += ["-- Consumables with a bonus in named places, a raid among them: item ID -> area IDs.", "ns.PLACE_CONSUMABLES = {"]
+    placed = 0
+    for item_id in sorted(game.item_spells):
+        row = game.items.get(item_id)
+        if game.equippable(item_id) or not row or int(row["ClassID"]) not in (0, 15) or not game.obtainable(item_id):
+            continue
+        match = re.search(r"While in ([^.]*?),? you also gain", " ".join(game.text(s) for s in game.item_spells[item_id]))
+        names = {plain(re.sub(r"^and ", "", n.strip())) for n in match[1].split(",")} if match else set()
+        if names & raids:
+            placed += 1
+            consumable_ids.append(item_id)
+            ids = sorted(a for name in names for a in by_name.get(name, []))
+            out.append(f"  [{item_id}] = {{ {', '.join(map(str, ids))} }}, -- {game.item_names.get(item_id, '?')}")
+    out += ["}", ""]
+
     # What each of those does to you, so the addon can tell whether it is on: a buff (its spell), a temporary weapon
     # enchant (oils, stones) or a permanent one (enchant scrolls). SpellEffect: 6 aura, 53 enchant, 54 temporary.
     effects = {}
@@ -96,11 +122,14 @@ def main() -> int:
         effects.setdefault(int(r["SpellID"]), []).append((int(r["Effect"]), int(r["EffectMiscValue_0"])))
     out += ["-- What each consumable above puts on you: aura = its buff's spell, enchant = the weapon enchant it gives",
             "-- (permanent for enchant scrolls); for = what it raises (\"ap\" attack power, \"spell\" spell damage, \"melee\" a",
-            "-- melee weapon's damage), from its text: who would use it.",
+            "-- melee weapon's damage, \"hit\" chance to hit, \"any\" crit or haste), from its text: who would use it;",
+            "-- flask = only one flask can be on you.",
             "ns.CONSUMABLE_EFFECTS = {"]
     for item_id in sorted(consumable_ids):
         text = " ".join(game.text(s) for s in game.reach(game.item_spells[item_id])).lower()
-        role = "spell" if "spell damage" in text else "ap" if "attack power" in text else "melee"
+        role = ("spell" if "spell damage" in text else "ap" if "attack power" in text else "hit" if "hit chance" in text
+                else "any" if "critical strike chance" in text or "haste" in text else "melee")
+        flask = ", flask = true" if "effect of one flask" in text else ""
         for spell_id in game.item_spells[item_id]:
             kinds = dict(effects.get(spell_id, []))
             if 54 in kinds:
@@ -108,21 +137,21 @@ def main() -> int:
             elif 53 in kinds:
                 out.append(f'  [{item_id}] = {{ enchant = {kinds[53]}, permanent = true, ["for"] = "{role}" }},')
             elif 6 in kinds:
-                out.append(f'  [{item_id}] = {{ aura = {spell_id}, ["for"] = "{role}" }},')
+                out.append(f'  [{item_id}] = {{ aura = {spell_id}, ["for"] = "{role}"{flask} }},')
             else:
                 continue
             break
     out += ["}", ""]
 
-    # Bonus items only some classes may use (ItemSparse.AllowableClass, one bit per class ID). The window leaves them
-    # out of another class's wish list. Items without an ItemSparse row are not known here: shown to every class.
+    # Bonus items only some classes may use (AllowableClass, one bit per class ID; or the quest that gives it). The
+    # window leaves them out of another class's lists.
     classic = 0x5DF  # Warrior, Paladin, Hunter, Rogue, Priest, Shaman, Mage, Warlock, Druid
-    bonus_items = listed | kind_ids | {int(i) for i in ns.BIOME_ITEMS} | set(place_items)
+    bonus_items = listed | kind_ids | {int(i) for i in ns.BIOME_ITEMS} | set(place_items) | set(consumable_ids)
     bonus_items |= {int(i) for s in ns.SETS.values() for i in s.pieces.values()}
     classes = {}
-    for r in game.rows("ItemSparse"):
-        item_id, mask = int(r["ID"]), int(r["AllowableClass"])
-        if item_id in bonus_items and mask not in (-1, 0) and mask & classic != classic:
+    for item_id in bonus_items:
+        mask = QUEST_CLASSES.get(item_id, game.classes.get(item_id, -1))
+        if mask not in (-1, 0) and mask & classic != classic:
             classes[item_id] = mask & classic
     out += ["-- Bonus items only some classes may use: item ID -> one bit per class ID (bit 0: Warrior).",
             "ns.ITEM_CLASSES = {"]
@@ -139,7 +168,7 @@ def main() -> int:
     out += ["return ns", ""]
     (ADDON / "Areas.lua").write_text("\n".join(out), encoding="utf-8", newline="\n")
     print(f"Areas.lua written: {sum(len(set(game.groups[g])) for g in BIOME_GROUPS)} biome areas, "
-          f"{len(place_items) - len(missing)} place items, {kind_items} creature-kind items, {consumables} consumables, "
+          f"{len(place_items) - len(missing)} place items, {kind_items} creature-kind items, {consumables} + {placed} consumables, "
           f"{len(classes)} class-bound items, {len(inner)} inner areas")
     if missing:
         print("place items whose spells need no area group in the tables (names in Data.lua only):", missing)

@@ -1,6 +1,6 @@
 # Learnings
 
-Client 1.60.1, interface 16001. Tables of build 71427. Rewritten 2026-12-16 for the raid card; the plans added
+Client 1.60.1, interface 16001. Tables of build 71542. Rewritten 2026-12-16 for the raid card; the plans added
 2026-12-17.
 
 ## How it works
@@ -10,7 +10,8 @@ Client 1.60.1, interface 16001. Tables of build 71427. Rewritten 2026-12-16 for 
 2. **Item**: its biomes, places and kinds from `Data.lua` and `Areas.lua`, else read from its own tooltip text.
    Set pieces count at `need` worn.
 3. **Raid** (`ns.RAIDS`, by `GetInstanceInfo`'s 8th return): dead from the raid lock and from `ENCOUNTER_END`; the
-   fight from `ENCOUNTER_START`; the next bosses ranked by `ns.Upcoming` (README, "Which boss is next").
+   fight from `ENCOUNTER_START`; the bosses to pull from `ns.Upcoming` (README, "Which boss is next"). The window's
+   preview gives it a checkpoint (`ns.Checkpoint`) in place of the lock and of where you are.
 4. **A boss's biomes**: its subzone's and those of every area it lies in (`AREA_PARENTS`), else the subzone noted
    at its last pull (`BiomeTrinketsDB.seen`), else the raid's own area's.
 5. **Mark**: an item is marked when its biome or place bonus is active here, or its kind fits the first upcoming
@@ -41,8 +42,9 @@ mark styles. Inside dungeons and raids the target says nothing (below), so all o
 | Area name from an area ID | `C_Map.GetAreaInfo(id)`, in the client's language |
 | Target's name, creature type, tooltip lines in a dungeon | **Hidden**, in and out of combat (recorder, Razorfen Kraul, 2026-12-06 to 2026-12-14) |
 | Target's level and rank in a dungeon | Readable |
-| Which fight starts and ends | `ENCOUNTER_START` / `ENCOUNTER_END`: encounter ID, name and `success` readable in dungeons (recorder, Razorfen Kraul and Ragefire Chasm, 2026-12-06 and 2026-12-14). Not yet seen in a raid |
-| Which bosses are dead on the lockout | `C_RaidLocks.IsEncounterComplete(mapID, encounterID, difficultyID)`, in the client's docs. Not yet seen in game. `RequestRaidInfo()` refreshes it |
+| Which fight starts and ends | `ENCOUNTER_START` / `ENCOUNTER_END`: encounter ID, name and `success` readable in dungeons (recorder, Razorfen Kraul and Ragefire Chasm, 2026-12-06 and 2026-12-14) and in all three raids (pulls noted, 2026-12-21) |
+| Which wing you are in | The subzone's name. Inside a building the client gives the room's (The Sunken Monolith), which is in `WMOAreaTable`, not in `AreaTable`. At Old Gloomlurker and Bandalar there is none |
+| Which bosses are dead on the lockout | `C_RaidLocks.IsEncounterComplete(mapID, encounterID, difficultyID)`, seen in game (The Barrow Deeps, 2026-12-21). `RequestRaidInfo()` refreshes it |
 | Trolls, Plants, Dwarves... | **Not creature types.** A Troll is a Humanoid to the client |
 | Item tooltip text | `C_TooltipInfo.GetItemByID(id).lines[i].leftText`. Incomplete until the item is loaded |
 | Combat starting | `PLAYER_REGEN_DISABLED` fires before `InCombatLockdown()` is true: take combat from the event |
@@ -72,14 +74,26 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 | Bosses per raid | `DungeonEncounter` (`MapID`, the encounter number as `ID`); `Map` names the map |
 | A boss's creatures | `Criteria` type 0 (kill creature, `Asset` = creature ID) under the raid achievements' `CriteriaTree` |
 | A creature's type | **Not in the tables** (`Creature` has a few hundred rows, no raid boss). Wowhead's WoW Forever tooltips have it: `https://nether.wowhead.com/forever/tooltip/npc/<id>` (JSON; `www.wowhead.com` refuses plain downloads). The client caches it: `Cache\WDB\<locale>\creaturecache.wdb` |
-| Which subzone a boss is in | **Not in the tables** (`UiMapAssignment` has no raid rows). Wowhead's tooltip JSON carries map coordinates |
+| Which subzone a boss is in | **Not in the tables** (`UiMapAssignment` has no raid rows). Wowhead's tooltip JSON carries map coordinates. The addon notes it at the pull |
+| The rooms of a subzone | `WMOAreaTable`: `AreaName_lang`, `AreaTableID` (the area it lies in), `WMOID` (the building) |
 | Encounter journal | `JournalEncounter`, `JournalInstance`: not in `wowf` |
 
 - The creature cache: header 24 bytes (`BOMW`, build, locale, record size, record version 4). Records: creature ID,
   size, data. Data: 15 bytes of bit lengths (29 bits of title lengths, then 4 × name and alt name, 11 bits each),
   the names, then the type byte 12 bytes on. Written when the game closes. `boss_kinds.py` reads it.
 - Some biome items have no area list on their spells: the biome is only in the text. Check both.
-- Items changed by hotfix have no `ItemSparse` row, so no name. Their IDs and spells are there.
+- Items changed by hotfix have no `ItemSparse` row, so no name, stats or classes. Their IDs and spells are there. The
+  client has the rest: `Cache\ADB\<locale>\DBCache.bin`, read by `sent_items.py`. Header 44 bytes; a record is `XFTH`,
+  region, push, unique ID, table hash, record ID, size, status, then the row. ItemSparse is `0x919BE54E`.
+- Status 1: sent. Status 3: refused, the item is not in the game for players. On 2026-12-21, 7,977 items sent, 1,034 refused.
+- A bonus against a kind can be a stat, with no spell: `StatModifier_bonusStat` 125 to 132 attack power, 133 to 140 spell
+  damage, against Humanoid, Elemental, Demon, Undead, Dragonkin, Giant, Beast, Mechanical (order of `GlobalStrings`,
+  `ITEM_MOD_*_VS_*`). 163 items were missing until these were read.
+- Wowhead's item list is not proof either way: it lacks 278915, which the server sends. It refuses many requests in a row (403).
+- Open raids: Onyxia's Lair, Hyjal Summit, The Barrow Deeps (guide sites, 2026-12-11). The Scourge Invasion: no source says
+  it has come; its items are left out.
+- The enchant scrolls (273472, 273506, 273507, 273533): nothing in the tables makes the item. The enchants themselves have
+  formulas that drop. Not settled whether a player can hold one.
 - The client also carries items and sets of other game modes. Presence in the tables is not proof of existence.
 - Guide sites were incomplete: no Volcanic list, 17 biome items and all sets missing. One gave Time-Lost Battalion
   four types; the game has two (Giant, Humanoid).
@@ -97,9 +111,11 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 
 | Seen | Not yet seen |
 |---|---|
-| Addon loads; zone and subzone read (Western Plaguelands, 2026-12-05) | The raid card inside a raid; a fight's preview |
-| Instance name read (Scholomance: Haunted, Stronghold or City) | `C_RaidLocks.IsEncounterComplete` |
-| The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | `ENCOUNTER_START` in a raid |
+| Addon loads; zone and subzone read (Western Plaguelands, 2026-12-05) | The raid card of 2026-12-21 in a raid: following you from wing to wing |
+| Instance name read (Scholomance: Haunted, Stronghold or City) | |
+| The raid card of 2026-12-21, previewed with Hyjal Summit cleared: Bandalar alone, kind, biome, the amber edge, a worn trinket without one; outside The Undergrove a line for each wing | |
+| The raid card in a raid (2.2.0); `C_RaidLocks.IsEncounterComplete`; `ENCOUNTER_START` in raids (2026-12-21) | |
+| The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | |
 | The border on its black backing (2026-12-06) | A creature bonus marked against a boss |
 | Tooltip line; unlisted item read from its tooltip (Rune of the Dawn) | Area names from IDs; sets |
 | Encounter events with readable IDs; the target hidden (dungeons, 2026-12-06 to 2026-12-14) | |
@@ -126,6 +142,8 @@ Same calls as the BigWigs packager's `release.sh` (v2.7.0).
 
 | Trap | Rule |
 |---|---|
+| An item in the tables taken as in the game | Refused items stood in the lists, and the client asked the server for them again and again. `audit_db.py` names them |
+| The first of two stat lines read | Gharalis' Nightmare: attack power, then spell damage. `BonusInfo` takes the line for your role |
 | Lists from guide sites | Use the game tables and `audit_db.py`. Boss kinds: `boss_kinds.py` |
 | A creature type from a guide | One guide was wrong for a boss of several creatures. Read the creatures' types (Wowhead's Forever data, the cache) |
 | The table's `OrderIndex` taken as the order of a raid | It is the achievement's list. Hyjal's east wing is met in another order |
