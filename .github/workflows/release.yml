@@ -1,7 +1,7 @@
 # Tests every push and pull request. On main, a passing push is then released by semantic-release:
-# the commit messages since the last release decide the next version (see .releaserc.json). A release's zip is
-# then uploaded to CurseForge. Run by hand (Actions, Release, Run workflow): check the CurseForge token, or
-# upload the version in the .toc again.
+# the commit messages since the last release decide the next version (see .releaserc.json).
+# CurseForge gets a version only when this is run by hand (Actions, Release, Run workflow): upload sends the
+# latest release's zip, check only tests the token.
 name: Release
 
 on:
@@ -11,10 +11,14 @@ on:
   workflow_dispatch:
     inputs:
       curseforge:
-        description: "CurseForge: check the token, or upload the version in the .toc"
+        description: "CurseForge: check the token, or upload the latest release"
         type: choice
         options: [check, upload]
         default: check
+      since:
+        description: "Upload: the version CurseForge has now (2.3.1), for the changelog. Empty: the release before"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -61,10 +65,6 @@ jobs:
           semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Upload to CurseForge (only if a release was made)
-        run: python3 tools/upload_curseforge.py
-        env:
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
 
   curseforge:
     needs: test
@@ -74,12 +74,21 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0     # the tags, for the changelog
-      - name: Build the zip of the version in the .toc
+      - name: Check the token
+        if: inputs.curseforge == 'check'
+        run: python3 tools/upload_curseforge.py --check
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      - name: Get the release's zip (the version in the .toc)
         if: inputs.curseforge == 'upload'
         run: |
           version=$(sed -n 's/^## Version: *//p' addon/BiomeTrinkets/BiomeTrinkets.toc | tr -d '\r')
-          python3 tools/release_prepare.py "$version"
-      - name: CurseForge
-        run: python3 tools/upload_curseforge.py ${{ inputs.curseforge == 'check' && '--check' || '' }}
+          gh release download "v$version" --pattern "BiomeTrinkets-$version.zip" --dir dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Upload to CurseForge
+        if: inputs.curseforge == 'upload'
+        run: python3 tools/upload_curseforge.py
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          CF_SINCE: ${{ inputs.since }}
