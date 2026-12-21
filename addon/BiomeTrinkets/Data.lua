@@ -3,7 +3,7 @@
 -- The game has no function that names the biome you are in, but its data
 -- tables hold the list of areas for each biome, and say which items need
 -- which list. Everything here was checked against the tables of build
--- 1.60.1.71427 on 2026-12-16 (tools/audit_db.py does that again).
+-- 1.60.1.71542 on 2026-12-21 (tools/audit_db.py does that again).
 --   * Areas.lua (generated) has the same area lists by ID, which the client
 --     names in its own language. The English names below are what is used
 --     when the client cannot name an ID.
@@ -101,16 +101,14 @@ ns.PLACE_ALIASES = {
   ["Stormwind Stockade"] = "The Stockade",
 }
 
--- Items that are stronger, or only work, in a biome: item ID -> biomes. Names
--- marked (s) are the name of the item's spell: the tables of this build do
--- not have the item's own.
+-- Items that are stronger, or only work, in a biome: item ID -> biomes.
 ns.BIOME_ITEMS = {
   -- Forest and Grassland
   [287043] = { "forest" }, -- Predaceous Band (ring)
   [279891] = { "forest" }, -- Guidance of Ursoc (back)
   [279892] = { "forest" }, -- Wisdom of Ursol (back)
-  [278211] = { "forest" }, -- Grovewalker (s) (feet)
-  [278480] = { "forest" }, -- Foreststalker (s) (feet)
+  [278211] = { "forest" }, -- Grovewalker Treads (feet)
+  [278480] = { "forest" }, -- Foreststalker Treads (feet)
   [18470] = { "forest" },  -- Royal Seal of Eldre'Thalas (Druid)
   [19120] = { "forest" },  -- Rune of the Guard Captain
   [270275] = { "forest" }, -- Cleansed Vilebranch Medallion
@@ -126,16 +124,16 @@ ns.BIOME_ITEMS = {
   [272062] = { "forest" }, [272060] = { "forest" }, -- Relentless Raider's Seal
   -- Marsh and Swamp
   [12930] = { "marsh" },   -- Briarwood Reed
-  [278250] = { "marsh" },  -- Sporebloom (s) (wrist)
+  [278250] = { "marsh" },  -- Sporebloom Bracers (wrist)
   [286982] = { "marsh" },  -- Unearthed Barrier (shield)
   -- Wasteland, Haunted
   [277950] = { "wasteland" },           -- Wastewanderer Rations
-  [278253] = { "wasteland" },           -- Fallen Grove Walker (s) (feet)
+  [278253] = { "wasteland" },           -- Fallen Grove Sabatons (feet)
   [11302] = { "wasteland", "haunted" }, -- Uther's Strength
   [20512] = { "wasteland", "haunted" }, -- Sanctified Orb (Paladin)
   [18472] = { "haunted" },              -- Royal Seal of Eldre'Thalas (Paladin)
-  [278433] = { "haunted" },             -- Loop of Lingering Echoes (s) (ring)
-  [278450] = { "haunted" },             -- Phantomspeaker Mask (s) (head)
+  [278433] = { "haunted" },             -- Loop of Lingering Echoes (ring)
+  [278450] = { "haunted" },             -- Phantomspeaker Mask (head)
   -- Desert
   [274648] = { "desert" }, -- The Desert Rose
   [277844] = { "desert" }, -- Mirage Mirror
@@ -143,23 +141,21 @@ ns.BIOME_ITEMS = {
   -- Snowy
   [249469] = { "snowy" },  -- Frozen Heart of the Mountain
   [274760] = { "snowy" },  -- Everlook Delivery Bot
-  [278223] = { "snowy" },  -- Fang of the Forlorn (s) (main hand)
-  [278224] = { "snowy" },  -- Yjn'raathma, Sword of the Still Wind (s) (one-hand)
-  [278316] = { "snowy" },  -- Froststrider (s) (feet)
-  [278611] = { "snowy" },  -- Bitter Cold (s) (legs)
-  [278656] = { "snowy" },  -- Snowrunners (s) (feet)
+  [278223] = { "snowy" },  -- Fang of the Forlorn (main hand)
+  [278224] = { "snowy" },  -- Yjn'raathma, Sword of the Still Wind (one-hand)
+  [278316] = { "snowy" },  -- Froststride Sabatons (feet)
+  [278611] = { "snowy" },  -- Legguards of Bitter Cold (legs)
+  [278656] = { "snowy" },  -- Snowrunners (feet)
   -- Mountainous
   [11819] = { "mountain" },  -- Second Wind
-  [227967] = { "mountain" }, -- Second Wind (its other item ID)
-  [278268] = { "mountain" }, -- Living Granite (s) (waist)
-  [278915] = { "mountain" }, -- Pauldrons of Shattered Summits (s) (shoulder)
-  [278920] = { "mountain" }, -- Talusguard (s) (legs)
+  [278268] = { "mountain" }, -- Girdle of Living Granite (waist)
+  [278915] = { "mountain" }, -- Pauldrons of Shattered Summits (shoulder)
+  [278920] = { "mountain" }, -- Talusguard Legplates (legs)
   -- Cavernous or Underground
   [18469] = { "cavern" },  -- Royal Seal of Eldre'Thalas (Priest)
   -- Stronghold or City
   [279863] = { "city" },   -- Black Horn Necklace (neck)
   [19287] = { "city" },    -- Darkmoon Card: Heroism
-  [20147] = { "city" },    -- Heroism (s): Darkmoon Card: Heroism's other item ID
   [13966] = { "city" },    -- Mark of Tyranny
   [14557] = { "city" },    -- The Lion Horn of Stormwind
   [274386] = { "city" },   -- Toy Soldier
@@ -177,12 +173,8 @@ ns.PLACE_ITEMS = {
   [6693] = { "The Barrens", "Thousand Needles", "Razorfen Kraul", "Razorfen Downs" },           -- Agamaggan's Clutch
   [285089] = { "Dustwallow Marsh", "Swamp of Sorrows" },                                        -- Swamp Roamer's Band
   [281598] = { "Mount Hyjal" },                                                                 -- Rusthowl's Worn Collar
-  [273820] = { "Duskwood" },                                                                    -- Nightskulker (s) (ring)
-  [279851] = { "Stranglethorn Vale", "Riverglades" },                                           -- Krol'dok Speed (s) (chest)
-  [279861] = { "Stranglethorn Vale", "Riverglades" },                                           -- Krol'dok Speed (s) (feet)
-  [279862] = { "Stranglethorn Vale", "Riverglades" },                                           -- Krol'dok Speed (s) (legs)
-  [279929] = { "Stranglethorn Vale", "Riverglades" },                                           -- Krol'dok Speed (s) (head)
-  [284266] = { "Winterspring" },                                                                -- Mount Speed (s) (hands)
+  [273820] = { "Duskwood" },                                                                    -- Nightskulker Ring (ring)
+  [284266] = { "Winterspring" },                                                                -- Wintersaber Hide Lined Gloves (hands)
   [18706] = { "Battle Ring", "The Maul" },                                                      -- Arena Master
   [19024] = { "Battle Ring", "The Maul" },                                                      -- Arena Grand Master
 }
@@ -280,10 +272,6 @@ ns.SETS = {
     kinds = { "undead" } },
   { name = "Scale of the Gods", need = 2, pieces = { 278476, 17064 }, kinds = { "dragonkin" } },
   { name = "Spirit of Eskhandar", need = 2, pieces = { 18203, 18202, 18204, 18205 }, kinds = { "humanoid" } },
-  { name = "Battlegear of Undead Slaying", need = 3, pieces = { 23090, 23087, 23078 }, kinds = { "undead" } },
-  { name = "Undead Slayer's Armor", need = 3, pieces = { 23081, 23089, 23093 }, kinds = { "undead" } },
-  { name = "Garb of the Undead Slayer", need = 3, pieces = { 23088, 23082, 23092 }, kinds = { "undead" } },
-  { name = "Regalia of Undead Cleansing", need = 3, pieces = { 23091, 23084, 23085 }, kinds = { "undead" } },
   { name = "Rider of the Plaguelands", need = 2, pieces = { 284102, 284101, 284100 },
     places = { "Eastern Plaguelands", "Western Plaguelands" } },
   { name = "Manaflare Regalia", need = 4, pieces = { 280455, 280454, 280450, 280451, 280453, 280452 },

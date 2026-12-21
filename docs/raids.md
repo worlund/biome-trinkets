@@ -1,6 +1,6 @@
 # Raids
 
-`RAIDS` in `addon/BiomeTrinkets/Data.lua`. Checked 2026-12-21 against build 1.60.1.71427.
+`RAIDS` in `addon/BiomeTrinkets/Data.lua`. Checked 2026-12-21 against build 1.60.1.71542.
 
 ## Sources
 

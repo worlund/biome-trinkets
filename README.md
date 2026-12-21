@@ -73,7 +73,7 @@ A wing is known by its subzone, or by the room you stand in (`rooms` in `RAIDS`,
 | Path | What |
 |---|---|
 | `addon/BiomeTrinkets/Data.lua` | The lists: biome places, items, sets, creature kinds, raids. **Edit this to extend.** |
-| `addon/BiomeTrinkets/Areas.lua` | Area IDs per biome, the areas they lie in, creature-kind items. Generated, never edited by hand. |
+| `addon/BiomeTrinkets/Areas.lua` | Area IDs per biome, the areas they lie in, creature-kind items, consumables. Generated, never edited by hand. |
 | `addon/BiomeTrinkets/BiomeTrinkets.lua` | Logic: place, items, raid state, next bosses, marks, tooltips, `/biome`. |
 | `addon/BiomeTrinkets/Hud.lua` | The raid card. |
 | `addon/BiomeTrinkets/Options.lua` | The window, the minimap button. |
@@ -92,6 +92,7 @@ For changing the addon. Needs Python 3 with `lupa` (`pip install lupa`). Run fro
 | `tools\test.py` | Runs the addon under Lua 5.1 against a stand-in client. Must print `ok`. |
 | `tools\mutate.py` | Breaks the addon on purpose; every break must be caught by the test. |
 | `tools\fetch_db.py <folder> [build]` | Downloads the game's data tables. |
+| `tools\sent_items.py <game folder> <folder>` | Reads which items the server sent to your client or refused, into the tables' folder. |
 | `tools\gen_areas.py <folder>` | Writes `Areas.lua` from the tables. |
 | `tools\audit_db.py <folder> [-v]` | Compares the addon with the tables, raids included. Must print `no problems`. |
 | `tools\boss_kinds.py --wowhead` | Compares each raid boss's kinds with Wowhead's WoW Forever data. |

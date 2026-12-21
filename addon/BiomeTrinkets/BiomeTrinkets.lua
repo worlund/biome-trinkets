@@ -103,7 +103,9 @@ for itemID, list in pairs(ns.PLACE_ITEMS) do
   itemPlaces[itemID] = {}
   for _, place in ipairs(list) do itemPlaces[itemID][Key(place)] = true end
 end
-for itemID, ids in pairs(ns.PLACE_ITEM_AREAS or {}) do itemAreas[itemID] = SetOf(ids) end
+for _, list in ipairs({ ns.PLACE_ITEM_AREAS or {}, ns.PLACE_CONSUMABLES or {} }) do
+  for itemID, ids in pairs(list) do itemAreas[itemID] = SetOf(ids) end
+end
 
 local kindOfWord = {} -- "undead" -> "undead", "beasts" -> "beast"
 for kind, words in pairs(ns.KIND_WORDS) do
@@ -614,15 +616,20 @@ local function UseState(itemID, count)
   return "missing"
 end
 
--- What a consumable is: "Buff" (a potion's or stone's effect on you), "Weapon" (an oil or stone on your weapon, for
--- a while) or "Enchant" (an enchant scroll: for good).
+-- What a consumable is: "Flask", "Buff" (a potion's or stone's effect on you), "Weapon" (an oil or stone on your
+-- weapon, for a while) or "Enchant" (an enchant scroll: for good).
 function ns.UseKind(itemID)
   local effect = (ns.CONSUMABLE_EFFECTS or {})[itemID] or {}
-  return effect.aura and "Buff" or effect.permanent and "Enchant" or effect.enchant and "Weapon" or "Consumable"
+  return effect.flask and "Flask" or effect.aura and "Buff" or effect.permanent and "Enchant" or effect.enchant and "Weapon" or "Consumable"
 end
 local function Coating(itemID)
   local effect = (ns.CONSUMABLE_EFFECTS or {})[itemID]
   return effect ~= nil and effect.enchant ~= nil and not effect.permanent
+end
+-- What only one of can be on: "weapon" (a coating) or "flask"; nil for the rest.
+local function OnlyOne(itemID)
+  local effect = (ns.CONSUMABLE_EFFECTS or {})[itemID]
+  return effect and (effect.flask and "flask" or Coating(itemID) and "weapon") or nil
 end
 local function Permanent(itemID)
   local effect = (ns.CONSUMABLE_EFFECTS or {})[itemID]
@@ -630,11 +637,21 @@ local function Permanent(itemID)
 end
 ns.Permanent = Permanent
 
--- Who uses what a consumable raises (attack power, spell damage, a melee weapon's damage): by your role.
-local USES = { physical = { ap = true, melee = true }, tank = { ap = true, melee = true }, spells = { spell = true },
-  healer = {} }
-local RANGED = { physical = { ap = true } } -- a hunter fights with a bow: a melee weapon's enchant or coating is not for him
+-- Whether the tables' class list lets your class use an item. Not listed: every class may.
+local function ForClass(itemID)
+  local mask = (ns.ITEM_CLASSES or {})[itemID]
+  local classID = Plain((select(3, UnitClass("player"))))
+  return not mask or type(classID) ~= "number" or math.floor(mask / 2 ^ (classID - 1)) % 2 == 1
+end
+
+-- Who uses what a consumable raises (attack power, spell damage, a melee weapon's damage, chance to hit, or what
+-- anyone uses: crit, haste): by your role.
+local USES = { physical = { ap = true, melee = true, hit = true, any = true },
+  tank = { ap = true, melee = true, hit = true, any = true }, spells = { spell = true, hit = true, any = true },
+  healer = { any = true } }
+local RANGED = { physical = { ap = true, hit = true, any = true } } -- a hunter fights with a bow: a melee weapon's enchant or coating is not for him
 local function ForYou(itemID)
+  if not ForClass(itemID) then return false end
   local _, class = UnitClass("player")
   local uses = (Plain(class) == "HUNTER" and RANGED[ns.Role()]) or USES[ns.Role()]
   local effect = (ns.CONSUMABLE_EFFECTS or {})[itemID]
@@ -642,26 +659,33 @@ local function ForYou(itemID)
   return not (uses and effect and effect["for"]) or uses[effect["for"]] == true
 end
 
--- The consumables with a bonus against one of a boss's kinds: { id, kind, count, state, permanent }, those you
--- carry first. Unless `all`: only those for your role (no spell-damage oil for physical damage).
+-- The consumables with a bonus for a boss, against one of its kinds or in its raid: { id, why, what, count, state,
+-- permanent, flask }, those you carry first. Unless `all`: only those for your class and role (no spell-damage oil
+-- for physical damage), and no other flask to get when you have one: only one can be on you.
 function ns.ConsumablesFor(boss, all)
-  local out = {}
-  for itemID, kinds in pairs(ns.KIND_CONSUMABLES or {}) do
-    local match
-    for _, kind in ipairs(kinds) do
-      for _, bossKind in ipairs(boss.kinds or {}) do
-        if kind == bossKind then match = match or kind end
+  local found, flasks = {}, false
+  for _, list in ipairs({ ns.KIND_CONSUMABLES or {}, ns.PLACE_CONSUMABLES or {} }) do
+    for itemID in pairs(list) do
+      local why, what = Fits(Bonus(itemID), boss, bossOf[boss.id].map)
+      if why and (all or ForYou(itemID)) then
+        local count = Count(itemID)
+        local flask = OnlyOne(itemID) == "flask"
+        local item = { id = itemID, why = why, what = what, count = count, state = UseState(itemID, count),
+          permanent = Permanent(itemID), flask = flask }
+        flasks = flasks or flask and item.state ~= "missing"
+        found[#found + 1] = item
       end
     end
-    if match and (all or ForYou(itemID)) then
-      local count = Count(itemID)
-      out[#out + 1] = { id = itemID, kind = match, count = count, state = UseState(itemID, count),
-        permanent = Permanent(itemID) }
-    end
+  end
+  local out = {}
+  for _, item in ipairs(found) do
+    if all or not (flasks and item.flask and item.state == "missing") then out[#out + 1] = item end
   end
   table.sort(out, function(a, b)
     if a.permanent ~= b.permanent then return b.permanent end
     if (a.count > 0) ~= (b.count > 0) then return a.count > 0 end
+    if a.flask ~= b.flask then return b.flask end
+    if (a.state == "applied") ~= (b.state == "applied") then return a.state == "applied" end
     return a.id < b.id
   end)
   return out
@@ -719,7 +743,8 @@ end
 -- use = { { id, count, state } }, autoGear, autoUse }. A part you chose nothing in (nil, not an empty list) is chosen
 -- for you: your two best trinkets that fit (other slots only when you tick them: a weapon is rarely worth a swap),
 -- none more than 10 item levels below the trinkets you wear; and the consumables for your class that you carry,
--- one coating per weapon. Enchant scrolls are never in a plan: an enchant is for good, not for one boss.
+-- one coating per weapon and one flask, the one on you first. Enchant scrolls are never in a plan: an enchant is for
+-- good, not for one boss.
 ns.AUTO = { INVTYPE_TRINKET = true }
 ns.TRINKET_GAP = 10
 function ns.Plan(boss, mapID)
@@ -753,12 +778,12 @@ function ns.Plan(boss, mapID)
     end
   else
     plan.autoUse = true
-    local coated = false
+    local on = {}
     for _, item in ipairs(ns.ConsumablesFor(boss)) do
-      local coating = Coating(item.id)
-      if item.count > 0 and not item.permanent and not (coating and coated) then
+      local one = OnlyOne(item.id)
+      if item.count > 0 and not item.permanent and not (one and on[one]) then
         plan.use[#plan.use + 1] = item
-        coated = coated or coating
+        if one then on[one] = true end
       end
     end
   end
@@ -810,7 +835,7 @@ end
 
 -- Choosing for a boss. The first choice starts from what the plan showed, so a click changes only the item
 -- clicked: chosen again, it is taken out; one more than its slots hold takes the place of the last one there (a
--- second coating, that of the first: a weapon holds one).
+-- second coating or flask, that of the first).
 local function Toggle(field, id, itemID, current)
   if field == "use" and Permanent(itemID) then return end
   local mine = ns.Mine(field)
@@ -826,7 +851,7 @@ local function Toggle(field, id, itemID, current)
   if not had then
     local function GroupIn(other)
       if field == "presets" then return GroupOf(other) end
-      return Coating(other) and "coating" or other
+      return OnlyOne(other) or other
     end
     local group, same = GroupIn(itemID), {}
     for index, other in ipairs(out) do
@@ -958,10 +983,9 @@ local BEST_ARMOR = { WARRIOR = { 4, 3 }, PALADIN = { 4, 3 }, HUNTER = { 3, 2 }, 
 -- From level 40, the kind below the best counts too for those who raid in it: mail for a warrior, leather for a hunter.
 local ALSO_ARMOR = { WARRIOR = 3, PALADIN = 3, HUNTER = 2, SHAMAN = 2 }
 function ns.Usable(itemID)
-  local name, class, classID = UnitClass("player")
-  name, class, classID = Plain(name), Plain(class), Plain(classID)
-  local mask = (ns.ITEM_CLASSES or {})[itemID]
-  if mask and type(classID) == "number" and math.floor(mask / 2 ^ (classID - 1)) % 2 == 0 then return false end
+  local name, class = UnitClass("player")
+  name, class = Plain(name), Plain(class)
+  if not ForClass(itemID) then return false end
   local only = ClassesLine(itemID)
   if only and type(name) == "string" and not HasWord(only:lower(), name:lower()) then return false end
   local loc, itemClass, subclass = EquipInfo(itemID)
@@ -1101,15 +1125,18 @@ function ns.Packing(mapID, all)
     for _, item in ipairs(plan.use) do
       if not useAt[item.id] then
         useAt[item.id] = { id = item.id, bosses = 0, state = item.state, count = item.count, names = {},
-          coating = Coating(item.id) }
+          one = OnlyOne(item.id) }
         use[#use + 1] = useAt[item.id]
       end
       useAt[item.id].bosses = useAt[item.id].bosses + 1
       table.insert(useAt[item.id].names, boss.shown or boss.name)
     end
   end
-  -- How many you need: one a boss; a coating lasts an hour, one for each weapon does the raid.
-  for _, item in ipairs(use) do item.need = item.coating and (ns.DualWield() and 2 or 1) or item.bosses end
+  -- How many you need: one a boss; a coating lasts an hour, one for each weapon does the raid; a flask
+  -- survives death.
+  for _, item in ipairs(use) do
+    item.need = item.one == "weapon" and (ns.DualWield() and 2 or 1) or item.one == "flask" and 1 or item.bosses
+  end
   local function byBosses(a, b)
     if a.bosses ~= b.bosses then return a.bosses > b.bosses end
     return a.id < b.id
@@ -1283,6 +1310,7 @@ local STATS = {
   { "mana per 5", "mp5", "spells healer" }, { "mana every 5", "mp5", "spells healer" },
   { "mana", "mana", "spells healer" }, { "all attributes", "stats", "physical spells healer tank" },
   { "all stats", "stats", "physical spells healer tank" }, { "critical", "crit" }, { "chance to hit", "hit" },
+  { "hit chance", "hit" }, { "haste", "haste" }, { "reduced chance to be dodged", "expertise", "physical" },
   { "block", "block", "tank" }, { "defense", "defense", "tank" }, { "dodge", "dodge", "tank" },
   { "parry", "parry", "tank" }, { "armor", "armor", "tank" }, { "stamina", "Sta", "tank" }, { "health", "health", "tank" },
   { "movement speed", "run speed", "utility" }, { "run speed", "run speed", "utility" },
@@ -1319,10 +1347,10 @@ end
 -- What a bonus is worth to your role: the stats it cares for most first (1), then always on before used or by chance,
 -- then the bigger. A bonus not read or not understood last (9).
 local PRIORITY = {
-  physical = { AP = 1, Str = 1, Agi = 1, stats = 2, crit = 2, hit = 2, ["attack speed"] = 2, dmg = 3, chance = 3 },
-  spells = { SP = 1, stats = 2, crit = 2, hit = 2, ["cast speed"] = 2, Int = 3, dmg = 3, chance = 3, Spi = 4, mana = 4,
+  physical = { AP = 1, Str = 1, Agi = 1, stats = 2, crit = 2, hit = 2, haste = 2, expertise = 2, ["attack speed"] = 2, dmg = 3, chance = 3 },
+  spells = { SP = 1, stats = 2, crit = 2, hit = 2, haste = 2, ["cast speed"] = 2, Int = 3, dmg = 3, chance = 3, Spi = 4, mana = 4,
     mp5 = 4 },
-  healer = { healing = 1, mp5 = 2, mana = 2, Int = 2, ["cast speed"] = 2, stats = 2, Spi = 3, SP = 3, crit = 3 },
+  healer = { healing = 1, mp5 = 2, mana = 2, Int = 2, ["cast speed"] = 2, haste = 2, stats = 2, Spi = 3, SP = 3, crit = 3 },
   tank = { armor = 1, defense = 1, health = 1, Sta = 1, dodge = 1, parry = 1, block = 1, stats = 1, AP = 2, Str = 2,
     Agi = 2, hit = 2, chance = 2 },
 }
@@ -1521,11 +1549,17 @@ function ns.BonusInfo(itemID, why, what)
     if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
     return nil, false
   end
-  local found
+  -- The first line that says it, or a later one for your role (attack power on one line, spell damage on the next).
+  local found, yours
+  local takes = TAKES[ns.Role()] or {}
   for _, line in ipairs(data.lines) do
     local text = Plain(line.leftText)
     text = type(text) == "string" and text:lower() or ""
-    if not found and Mentions(text, bonus, itemID, why, what) then found = ReadLine(text, bonus, itemID, why, what) end
+    if not yours and Mentions(text, bonus, itemID, why, what) then
+      local info = ReadLine(text, bonus, itemID, why, what)
+      for role in pairs(info and info.roles or {}) do yours = yours or takes[role] end
+      found = yours and info or found or info
+    end
   end
   bonusInfo[key] = found or false
   return found, true

@@ -1,6 +1,6 @@
 # Learnings
 
-Client 1.60.1, interface 16001. Tables of build 71427. Rewritten 2026-12-16 for the raid card; the plans added
+Client 1.60.1, interface 16001. Tables of build 71542. Rewritten 2026-12-16 for the raid card; the plans added
 2026-12-17.
 
 ## How it works
@@ -82,7 +82,18 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
   size, data. Data: 15 bytes of bit lengths (29 bits of title lengths, then 4 × name and alt name, 11 bits each),
   the names, then the type byte 12 bytes on. Written when the game closes. `boss_kinds.py` reads it.
 - Some biome items have no area list on their spells: the biome is only in the text. Check both.
-- Items changed by hotfix have no `ItemSparse` row, so no name. Their IDs and spells are there.
+- Items changed by hotfix have no `ItemSparse` row, so no name, stats or classes. Their IDs and spells are there. The
+  client has the rest: `Cache\ADB\<locale>\DBCache.bin`, read by `sent_items.py`. Header 44 bytes; a record is `XFTH`,
+  region, push, unique ID, table hash, record ID, size, status, then the row. ItemSparse is `0x919BE54E`.
+- Status 1: sent. Status 3: refused, the item is not in the game for players. On 2026-12-21, 7,977 items sent, 1,034 refused.
+- A bonus against a kind can be a stat, with no spell: `StatModifier_bonusStat` 125 to 132 attack power, 133 to 140 spell
+  damage, against Humanoid, Elemental, Demon, Undead, Dragonkin, Giant, Beast, Mechanical (order of `GlobalStrings`,
+  `ITEM_MOD_*_VS_*`). 163 items were missing until these were read.
+- Wowhead's item list is not proof either way: it lacks 278915, which the server sends. It refuses many requests in a row (403).
+- Open raids: Onyxia's Lair, Hyjal Summit, The Barrow Deeps (guide sites, 2026-12-11). The Scourge Invasion: no source says
+  it has come; its items are left out.
+- The enchant scrolls (273472, 273506, 273507, 273533): nothing in the tables makes the item. The enchants themselves have
+  formulas that drop. Not settled whether a player can hold one.
 - The client also carries items and sets of other game modes. Presence in the tables is not proof of existence.
 - Guide sites were incomplete: no Volcanic list, 17 biome items and all sets missing. One gave Time-Lost Battalion
   four types; the game has two (Giant, Humanoid).
@@ -131,6 +142,8 @@ Same calls as the BigWigs packager's `release.sh` (v2.7.0).
 
 | Trap | Rule |
 |---|---|
+| An item in the tables taken as in the game | Refused items stood in the lists, and the client asked the server for them again and again. `audit_db.py` names them |
+| The first of two stat lines read | Gharalis' Nightmare: attack power, then spell damage. `BonusInfo` takes the line for your role |
 | Lists from guide sites | Use the game tables and `audit_db.py`. Boss kinds: `boss_kinds.py` |
 | A creature type from a guide | One guide was wrong for a boss of several creatures. Read the creatures' types (Wowhead's Forever data, the cache) |
 | The table's `OrderIndex` taken as the order of a raid | It is the achievement's list. Hyjal's east wing is met in another order |

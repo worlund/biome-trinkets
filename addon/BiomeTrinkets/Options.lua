@@ -199,6 +199,19 @@ local function ItemLabel(itemID)
   return name, ns.QUALITY[quality or 1] or ns.QUALITY[1]
 end
 
+-- The consumables of a list that you have none of, by name. The flasks as one: only one can be on you.
+local function Lacking(list)
+  local names, flask = {}, false
+  for _, item in ipairs(list) do
+    if not item.permanent and item.state == "missing" then
+      if not item.flask then names[#names + 1] = (ItemLabel(item.id)) end
+      flask = flask or item.flask
+    end
+  end
+  if flask then names[#names + 1] = "Hyjal flask" end
+  return names
+end
+
 local GEAR_STATE = { worn = { "worn", "GREEN" }, bags = { "in bags", "AMBER" }, bank = { "in bank", "RED" },
   missing = { "not owned", "RED" } }
 local function GearState(state)
@@ -264,7 +277,7 @@ local function BossLines(boss, mapID, plan)
   local consumables = ns.ConsumablesFor(boss, ns.DB().window.allClasses)
   out[#out + 1] = { kind = "head", text = "Consumables", count = #consumables }
   for _, item in ipairs(consumables) do
-    out[#out + 1] = { kind = item.permanent and "enchant" or "use", id = item.id, why = "kind", what = item.kind,
+    out[#out + 1] = { kind = item.permanent and "enchant" or "use", id = item.id, why = item.why, what = item.what,
       count = item.count, state = item.state, checked = inUse[item.id] or false }
   end
   if #consumables == 0 then
@@ -774,10 +787,8 @@ local function UpdatePlan(boss, mapID, plan, wishes)
   end
   -- What is left to do, and a consumable for this boss you do not have (the plan only uses those you carry).
   local todo = ns.ToDo(plan)
-  local lacking
-  for _, item in ipairs(ns.ConsumablesFor(boss)) do
-    if not lacking and not item.permanent and item.state == "missing" then lacking = (ItemLabel(item.id)) end
-  end
+  local lacks = Lacking(ns.ConsumablesFor(boss))
+  local lacking = lacks[1]
   p.todo:SetText(todo .. ((lacking and #plan.gear + #plan.use > 0) and ns.Hex(ns.DIM, "  \194\183  no " .. lacking) or ""))
   local empty = #plan.gear + #plan.use == 0
   p.reset:SetShown(#parts > 0)
@@ -792,12 +803,8 @@ local function UpdatePlan(boss, mapID, plan, wishes)
   p.empty:SetWidth(#parts > 0 and (DETAIL_W - 324) or (DETAIL_W - 94))
   if empty then
     -- What would help, as you could get it: a consumable first, then what the lists below hold.
-    local get = {}
-    for _, item in ipairs(ns.ConsumablesFor(boss)) do
-      if not item.permanent and item.state == "missing" then get[#get + 1] = (ItemLabel(item.id)) end
-    end
     local text = #parts > 0 and "Nothing chosen: tick gear or consumables below."
-      or #get > 0 and ("Nothing you have helps here. Get " .. table.concat(get, " or ") .. ".")
+      or #lacks > 0 and ("Nothing you have helps here. Get " .. table.concat(lacks, " or ") .. ".")
       or wishes > 0 and ("Nothing you have helps here. " .. wishes .. " item" .. (wishes == 1 and "" or "s")
       .. " in the game would: see below.") or "Nothing in the game has a bonus for this boss."
     p.empty:SetText(text)
@@ -1058,9 +1065,7 @@ local function Update()
     if missing > 0 then parts[#parts + 1] = ns.Hex(ns.RED, plural(missing, "planned item", "planned items") .. " missing") end
     if short > 0 then parts[#parts + 1] = ns.Hex(ns.AMBER, plural(short, "consumable", "consumables") .. " short") end
     if #pack.buy > 0 then
-      local names = {}
-      for _, item in ipairs(pack.buy) do names[#names + 1] = (ItemLabel(item.id)) end
-      parts[#parts + 1] = ns.Hex(ns.AMBER, "Get: " .. table.concat(names, ", "))
+      parts[#parts + 1] = ns.Hex(ns.AMBER, "Get: " .. table.concat(Lacking(pack.buy), ", "))
     end
     window.raidSummary:SetText(#parts > 0 and table.concat(parts, ns.Hex(ns.DIM, "  \194\183  "))
       or ns.Hex(ns.GREEN, "All set: what your plans use is with you"))
