@@ -81,5 +81,5 @@ with the Brooch of the Wardens, forged from fragments the five drop (Honored wit
 
 | Seen | Not yet seen |
 |---|---|
-| The card's preview for Hyjal Summit (2026-12-16) | The card of 2026-12-21 (wings, its new look); any boss's type in the cache |
+| The card's preview for Hyjal Summit (2026-12-16) | The card of 2026-12-21 in a raid (wings, rooms); any boss's type in the cache |
 | The card in a raid; every boss's pull noted with its subzone; the raid lock (9 of 9 defeated) (2026-12-21) | |
