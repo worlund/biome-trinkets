@@ -70,7 +70,7 @@ with the Brooch of the Wardens, forged from fragments the five drop (Honored wit
 
 | What | How to settle it |
 |---|---|
-| The Undergrove's biomes (Marsh, Haunted, Cavern) in its rooms: `WMOAreaTable` puts The Sunken Monolith and Burial Chamber in Hyjal Summit itself (Forest, Mountain) | Wear a Marsh or Haunted item in Gharalis' or Kathris' room: is its bonus on? If not, their `area` is the raid's |
+| The Undergrove's biomes (Marsh, Haunted, Cavern) in its rooms: `WMOAreaTable` puts The Sunken Monolith and Burial Chamber in Hyjal Summit itself (Forest, Mountain), and Old Gloomlurker's pull had no subzone name | Wear a Marsh or Haunted item at each of the three: is its bonus on? If not, their `area` is the raid's |
 | Whether Sonya must be the last of the three behind the door (one guide says so), and whether a Brooch once made opens it in later weeks before the five are dead | In game |
 | Whether a wing's order is forced | Kill out of order in game, or a guide that says so |
 | Race kinds of bosses (Furbolg, Elves...) | Neither source has them. Choose such a trinket for the boss in the window |

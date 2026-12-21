@@ -100,9 +100,9 @@ Source: `https://wago.tools`, product `wowf`. CSV per table: `/db2/<Table>/csv?b
 
 | Seen | Not yet seen |
 |---|---|
-| Addon loads; zone and subzone read (Western Plaguelands, 2026-12-05) | The raid card of 2026-12-21: several bosses at once, wings, in a raid |
+| Addon loads; zone and subzone read (Western Plaguelands, 2026-12-05) | The raid card of 2026-12-21 in a raid: following you from wing to wing |
 | Instance name read (Scholomance: Haunted, Stronghold or City) | |
-| The raid card of 2026-12-21, previewed with Hyjal Summit cleared: Bandalar alone, kind, biome, the amber edge, a worn trinket without one | |
+| The raid card of 2026-12-21, previewed with Hyjal Summit cleared: Bandalar alone, kind, biome, the amber edge, a worn trinket without one; outside The Undergrove a line for each wing | |
 | The raid card in a raid (2.2.0); `C_RaidLocks.IsEncounterComplete`; `ENCOUNTER_START` in raids (2026-12-21) | |
 | The mark on the bar and in the hover list, for an active biome bonus (1.3.0) | |
 | The border on its black backing (2026-12-06) | A creature bonus marked against a boss |
