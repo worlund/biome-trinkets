@@ -1,11 +1,12 @@
-"""Uploads the release zip to CurseForge, for WoW Forever. Run by the release action after semantic-release.
+"""Uploads the release zip to CurseForge, for WoW Forever. Run by hand: Actions, Release, Run workflow.
 
-    python tools/upload_curseforge.py            upload dist/BiomeTrinkets-<.toc version>.zip; none: nothing to do
+    python tools/upload_curseforge.py            upload dist/BiomeTrinkets-<.toc version>.zip
     python tools/upload_curseforge.py --check    sign in and find the game version; upload nothing
     python tools/upload_curseforge.py --dry-run  print what would be sent; no network, no token
 
 The token is the CF_API_KEY environment variable. The project is the .toc's X-Curse-Project-ID, the game version
-its Interface (16001 -> 1.60.1). The changelog: the feat and fix subjects since the release before.
+its Interface (16001 -> 1.60.1). The changelog: the feat and fix subjects since the CF_SINCE environment variable
+(the version CurseForge has now, such as 2.3.1); not set: since the release before.
 """
 import json
 import os
@@ -40,11 +41,11 @@ def git(*args: str) -> str:
     return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout
 
 
-def changelog(version: str) -> str:
+def changelog(version: str, since: str) -> str:
     tag = f"v{version}"
     lines = []
     try:
-        before = git("describe", "--tags", "--abbrev=0", f"{tag}^").strip()
+        before = f"v{since}" if since else git("describe", "--tags", "--abbrev=0", f"{tag}^").strip()
         for subject in git("log", "--no-merges", "--format=%s", f"{before}..{tag}").splitlines():
             found = re.match(r"(feat|fix)(\([^)]*\))?!?: (.+)", subject)
             if found:
@@ -97,10 +98,14 @@ def main() -> int:
     name = game_version(interface)
     archive = DIST / f"BiomeTrinkets-{version}.zip"
     if mode != "check" and not archive.is_file():
-        print(f"no {archive.name} in dist/ (no release made): nothing to upload")
-        return 0
+        print(f"no {archive.name} in dist/: nothing to upload")
+        return 1
+    since = os.environ.get("CF_SINCE", "").strip().removeprefix("v")
+    if since and not git("tag", "--list", f"v{since}").strip():
+        print(f"CF_SINCE: no release v{since}")
+        return 1
     metadata = {"displayName": archive.stem, "gameVersions": [], "releaseType": "release",
-                "changelog": changelog(version), "changelogType": "markdown"}
+                "changelog": changelog(version, since), "changelogType": "markdown"}
     if mode == "dry-run":
         print(f"would upload {archive.name} ({archive.stat().st_size} bytes) to project {project}, Forever {name}:")
         print(json.dumps(metadata, indent=2))

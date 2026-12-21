@@ -16,7 +16,7 @@ A WoW Forever addon (client 1.60.1, interface 16001) for trinkets with a biome, 
 
 | How | Steps |
 |---|---|
-| CurseForge app (updates itself) | World of Warcraft, **Forever**: search "Biome Trinkets", **Install** |
+| CurseForge app (updates itself; not every release goes there) | World of Warcraft, **Forever**: search "Biome Trinkets", **Install** |
 | By hand | Download `BiomeTrinkets-<version>.zip` from the [latest release](https://github.com/worlund/biome-trinkets/releases/latest). Extract it into `World of Warcraft\_forever_\Interface\AddOns`, so that you get `AddOns\BiomeTrinkets\BiomeTrinkets.toc` |
 
 Then restart the game fully and tick **Biome Trinkets** in the AddOns list.
